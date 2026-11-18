@@ -563,5 +563,8 @@ def sort_key(field: str) -> Callable[[dict], Any]:
         if spec.multi:
             vals = [x for x in (v or []) if x is not None]
             return min(vals) if vals else None
+        # tiebreak same-day dives by entry time so they stay chronological
+        if spec.key == "date" and v is not None:
+            return (v, rec.get("Entrytime") or "")
         return v
     return key

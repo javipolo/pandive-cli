@@ -286,3 +286,23 @@ def test_limit_must_be_positive():
 
 def test_sort_limit_words_are_reserved_but_valid_as_values():
     assert q.parse("place=sort").expr == Compare("place", "=", "sort")
+
+
+def test_sort_key_date_tiebreaks_by_entrytime():
+    key = q.sort_key("date")
+    morning = {"Divedate": "2026-08-28", "Entrytime": "11:31"}
+    evening = {"Divedate": "2026-08-28", "Entrytime": "16:45"}
+    nextday = {"Divedate": "2026-08-29", "Entrytime": "09:00"}
+    rows = [evening, nextday, morning]
+    assert sorted(rows, key=key) == [morning, evening, nextday]
+    # newest-first (list default) keeps same-day dives in reverse time order
+    assert sorted(rows, key=key, reverse=True) == [nextday, evening, morning]
+
+
+def test_sort_key_date_handles_missing_entrytime():
+    key = q.sort_key("date")
+    no_time = {"Divedate": "2026-08-28"}
+    with_time = {"Divedate": "2026-08-28", "Entrytime": "11:31"}
+    # missing Entrytime sorts before any time, never raises
+    assert sorted([with_time, no_time], key=key) == [no_time, with_time]
+    assert key({"Entrytime": "11:31"}) is None  # no Divedate -> None
