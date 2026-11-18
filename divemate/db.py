@@ -383,9 +383,11 @@ class DiveMate:
         direction = "DESC" if desc else "ASC"
         # Region is an alias (Place column), not L.*; everything else is on L
         order_expr = "Region" if order == "Region" else f"L.{order}"
+        # tiebreak same-key rows by Entrytime so same-day dives stay chronological
+        tiebreak = "" if order == "Entrytime" else f", L.Entrytime {direction}"
         sql = (
             f"SELECT DISTINCT {cols} FROM Logbook L{join}{where} "
-            f"ORDER BY {order_expr} {direction}"
+            f"ORDER BY {order_expr} {direction}{tiebreak}"
         )
         rows = [dict(r) for r in self.conn.execute(sql, params)]
         sac = self.sac()
