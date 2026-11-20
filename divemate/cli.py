@@ -232,6 +232,61 @@ COLUMN_ROUND_1 = {"SAC"}  # round to 1 decimal for display
 COLUMN_ZERO_IS_EMPTY = {"Tanksize", "DepthAvg", "O2", "Weight"}
 
 
+def _join_multi(vals) -> str | None:
+    return ", ".join(str(v) for v in vals) if vals else None
+
+
+# `list --columns` registry: user token (lowercase, aliases included) ->
+# (table header, value getter). Headers match the COLUMN_* formatting dicts
+# above so units/rounding keep working. Multi-valued fields reuse the query
+# registry getters and are joined for display.
+_LIST_COLUMNS: dict[str, tuple[str, object]] = {
+    "number":    ("Number", lambda r: r.get("Number")),
+    "date":      ("Divedate", lambda r: r.get("Divedate")),
+    "divedate":  ("Divedate", lambda r: r.get("Divedate")),
+    "entrytime": ("Entrytime", lambda r: r.get("Entrytime")),
+    "place":     ("Place", lambda r: r.get("Place")),
+    "region":    ("Region", lambda r: r.get("Region")),
+    "country":   ("Country", lambda r: r.get("Country")),
+    "depth":     ("Depth", lambda r: r.get("Depth")),
+    "maxdepth":  ("Depth", lambda r: r.get("Depth")),
+    "avgdepth":  ("DepthAvg", lambda r: r.get("DepthAvg")),
+    "depthavg":  ("DepthAvg", lambda r: r.get("DepthAvg")),
+    "divetime":  ("Divetime", lambda r: r.get("Divetime")),
+    "time":      ("Divetime", lambda r: r.get("Divetime")),
+    "tanksize":  ("Tanksize", lambda r: r.get("Tanksize")),
+    "tank":      ("Tanksize", lambda r: r.get("Tanksize")),
+    "watertemp": ("Watertemp", lambda r: r.get("Watertemp")),
+    "temp":      ("Watertemp", lambda r: r.get("Watertemp")),
+    "airtemp":   ("Airtemp", lambda r: r.get("Airtemp")),
+    "o2":        ("O2", lambda r: r.get("O2")),
+    "sac":       ("SAC", lambda r: r.get("SAC")),
+    "rmv":       ("SAC", lambda r: r.get("SAC")),
+    "buddy":     ("Buddy", lambda r: _join_multi(dict.fromkeys(query._buddies(r)))),
+    "buddies":   ("Buddy", lambda r: _join_multi(dict.fromkeys(query._buddies(r)))),
+    "tag":       ("Tags", lambda r: _join_multi("#" + t for t in query._tags(r))),
+    "tags":      ("Tags", lambda r: _join_multi("#" + t for t in query._tags(r))),
+    "comment":   ("Comments", lambda r: r.get("Comments")),
+    "comments":  ("Comments", lambda r: r.get("Comments")),
+    "water":     ("Water", lambda r: query._water(r)),
+    "year":      ("Year", lambda r: query._year(r)),
+}
+
+# tokens whose value needs the buddy/tag enrichment kept on the rows
+_ENRICH_COLUMNS = {"buddy", "buddies", "tag", "tags"}
+
+DEFAULT_LIST_COLUMNS = ["number", "date", "entrytime", "place", "depth",
+                        "divetime", "tanksize", "watertemp", "sac"]
+
+
+def _resolve_column(token: str) -> tuple[str, object]:
+    col = _LIST_COLUMNS.get(token.strip().lower())
+    if col is None:
+        allowed = ", ".join(sorted(_LIST_COLUMNS))
+        raise ValueError(f"unknown column {token!r}. Columns: {allowed}")
+    return col
+
+
 def _print_table(rows: list[dict], cols: list[str],
                  units: dict[str, str] | None = None) -> None:
     if not rows:
@@ -287,7 +342,16 @@ def cmd_list(db: DiveMate, a: argparse.Namespace) -> None:
     f = _filter_from_args(a)
     q = _parse_query(a)
     pred = (lambda rec: query.match(q.expr, rec)) if (q and q.expr is not None) else None
-    rows = db.dives(f, predicate=pred)
+    tokens = a.columns.split(",") if a.columns else DEFAULT_LIST_COLUMNS
+    try:
+        cols = [_resolve_column(t) for t in tokens]   # (header, getter) pairs
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        raise SystemExit(2) from None
+    # buddy/tag columns live in helper keys the query strips unless we ask to keep
+    need_enrich = (not a.json) and any(t.strip().lower() in _ENRICH_COLUMNS
+                                       for t in tokens)
+    rows = db.dives(f, predicate=pred, enrich=need_enrich)
     # sort: query `sort FIELD [asc|desc]`, default newest-first by date
     sort_field = q.sort if (q and q.sort) else "date"
     desc = q.desc if (q and q.sort) else True
@@ -301,11 +365,10 @@ def cmd_list(db: DiveMate, a: argparse.Namespace) -> None:
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return
-    cols = a.columns.split(",") if a.columns else \
-        ["Number", "Divedate", "Entrytime", "Place", "Depth", "Divetime",
-         "Tanksize", "Watertemp", "SAC"]
+    headers = [h for h, _ in cols]
+    data = [{h: g(r) for h, g in cols} for r in rows]
     _header(f"Dives — {_describe_filters(a)}")
-    _print_table(rows, cols, units=COLUMN_UNITS)
+    _print_table(data, headers, units=COLUMN_UNITS)
     print(f"\n{len(rows)} dive(s)")
 
 

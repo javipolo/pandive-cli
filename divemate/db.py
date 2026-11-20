@@ -364,20 +364,23 @@ class DiveMate:
 
     def dives(self, f: DiveFilter | None = None, order: str = "Divedate",
               desc: bool = False,
-              predicate: Callable[[dict[str, Any]], bool] | None = None
+              predicate: Callable[[dict[str, Any]], bool] | None = None,
+              enrich: bool = False
               ) -> list[dict[str, Any]]:
         """Return dives matching the filter as a list of dicts.
 
         `predicate` is an optional `--query` callable applied in Python after the
         SQL filter (the two combine with AND). Records are enriched with buddy
-        names and tank sizes so the query can reach those fields.
+        names and tank sizes so the query can reach those fields. Pass
+        `enrich=True` to keep those helper keys (buddies, tank_sizes, db_tags) on
+        the returned rows, e.g. to render them as columns.
         """
         f = f or DiveFilter()
         where, params, needs_tank, _ = self._where(f)
         # always LEFT JOIN Place so Region is available as a column / sort key
         join = self._joins(needs_tank, needs_place=True)
         cols = ", ".join(f"L.{c}" for c in DIVE_COLUMNS) + ", P.Region AS Region"
-        if predicate is not None:
+        if predicate is not None or enrich:
             cols += ", L.BuddyIDs AS BuddyIDs"
         # DISTINCT so a dive with several matching tanks is not duplicated
         direction = "DESC" if desc else "ASC"
@@ -396,15 +399,21 @@ class DiveMate:
                 if r.get(c) == EMPTY_SENTINEL:
                     r[c] = None
             r["SAC"] = sac.get(r["ID"])
+        if predicate is not None or enrich:
+            self._enrich(rows)
         if predicate is not None:
-            rows = self._apply_query(rows, predicate)
+            rows = [r for r in rows if predicate(r)]
+        if not enrich:
+            for r in rows:
+                r.pop("BuddyIDs", None)
+                r.pop("tank_sizes", None)
+                r.pop("buddies", None)
+                r.pop("db_tags", None)
         return rows
 
-    def _apply_query(self, rows: list[dict[str, Any]],
-                     predicate: Callable[[dict[str, Any]], bool]
-                     ) -> list[dict[str, Any]]:
-        """Enrich rows with buddy names + tank sizes, keep those the query
-        matches, then drop the helper keys so output shape is unchanged."""
+    def _enrich(self, rows: list[dict[str, Any]]) -> None:
+        """Attach buddy names, tank sizes and structured tags to each row so the
+        query evaluator and column renderer can reach those fields."""
         tanks: dict[int, list[float]] = {}
         for r in self.conn.execute("SELECT LogID, Tanksize FROM Tank"):
             if r["Tanksize"]:
@@ -416,13 +425,6 @@ class DiveMate:
             r["buddies"] = [names.get(b, f"#{b}")
                             for b in self._parse_ids(r.get("BuddyIDs"))]
             r["db_tags"] = dive_tags.get(r["ID"], [])
-        kept = [r for r in rows if predicate(r)]
-        for r in kept:
-            r.pop("BuddyIDs", None)
-            r.pop("tank_sizes", None)
-            r.pop("buddies", None)
-            r.pop("db_tags", None)
-        return kept
 
     def dive_full(self, number: int, diver: int | None = None,
                   all_divers: bool = False,
