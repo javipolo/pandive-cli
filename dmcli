@@ -15,8 +15,12 @@
 # or alias it:
 #   alias dmcli='/path/to/divemate-cli/dmcli'
 #
-# Usage is identical to the CLI, minus --db (handled here):
+# Usage is identical to the CLI. Pick the DB (first that exists wins) via:
+#   --db <path>               (flag, overrides everything; mounted for you)
+#   $DIVEMATE_DB              (path to a .ddb file)
+#   ./DiveMate.ddb           (current directory)
 #   dmcli list --year 2026 --tank 24.0
+#   dmcli --db ~/dives/pandive.ddb stats --year 2026
 #   DIVEMATE_DB=~/dives/DiveMate.ddb dmcli stats --year 2026
 
 set -euo pipefail
@@ -52,6 +56,20 @@ if [[ -f "$CONFIG" ]]; then
 fi
 
 IMAGE="${DIVEMATE_IMAGE:-localhost/divemate-cli:latest}"
+
+# Pull a --db flag out of the CLI args and honour it here: the container only
+# sees the DB we mount, so --db has to be resolved on the host, not passed
+# through. A flag value wins over $DIVEMATE_DB and the ./DiveMate.ddb default.
+ARGS=()
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--db) DIVEMATE_DB="${2:?--db needs a path}"; shift 2 ;;
+		--db=*) DIVEMATE_DB="${1#--db=}"; shift ;;
+		*) ARGS+=("$1"); shift ;;
+	esac
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+
 DB="${DIVEMATE_DB:-$PWD/DiveMate.ddb}"
 
 if ! podman image exists "$IMAGE"; then
