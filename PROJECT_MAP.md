@@ -100,7 +100,7 @@ Pandive = a separate (user-built) divelog tool compatible with the DiveMate
 them — `DiveMate._has_table` guards all access. Sample DB: `pandive.ddb` (set via
 `DIVEMATE_DB` in the config).
 
-Extra tables: `PandiveTag`, `PandiveDiveTag`, `PandiveDiveType`,
+Extra tables: `PandiveTag`, `PandiveDiveTag`, `PandiveSiteTag`, `PandiveDiveType`,
 `PandiveDiveTypeTank`, `PandiveGas`, `PandiveComputer`, `PandiveTankPreset`,
 `PandiveSampleExtra`, `PandiveSync`, `PandivePending`.
 
@@ -109,11 +109,18 @@ Structured tags (vs DiveMate's comment `#hashtags`):
 - `PandiveTag(Id INTEGER PK, Name TEXT)` — tag dictionary.
 - `PandiveDiveTag(DiveId, TagId, PK(DiveId,TagId))` — link table.
   `DiveId` = `Logbook.ID` (**not** `Logbook.Number`).
+- `PandiveSiteTag(PlaceId, TagId, PK(PlaceId,TagId))` — tags on a dive **site**.
+  `PlaceId` = `Place.ID` = `Logbook.PlaceID`. Every dive at that site **inherits**
+  the tag. `DiveMate.dive_tags()` merges direct (`PandiveDiveTag`) + inherited
+  (`PandiveSiteTag` resolved through `Logbook.PlaceID`) into one `Logbook.ID ->
+  names` map, direct first, de-duplicated case-insensitively.
 
 The `tag=` filter and `tags` listing read both sources: comment `#tags` and these
 structured tags (merged via the `db_tags` row key in `db.py`/`query.py`). `info`
 shows a dive's combined tags via `DiveMate._combined_tags` (exposed as the `tags`
 row key on `dive_full`, rendered by the `__tags__` section in `_print_dive`).
+Inherited site tags flow through all of these transparently (dive 731 in the
+sample DB has one direct tag and one inherited from its site).
 
 ## 5. Project conventions
 

@@ -122,8 +122,12 @@ class DiveMate:
     def dive_tags(self) -> dict[int, list[str]]:
         """Map Logbook.ID -> structured tag names (cached).
 
-        Tags live in the Pandive extension tables (PandiveDiveTag links a dive to
-        PandiveTag.Name). A plain DiveMate DB has no such tables, so return empty.
+        Tags live in the Pandive extension tables and reach a dive two ways:
+        directly (PandiveDiveTag links the dive to PandiveTag.Name) and inherited
+        from its dive site (PandiveSiteTag links the dive's Place to a tag; every
+        dive at that site picks it up). Both sources are merged here, direct tags
+        first, de-duplicated case-insensitively. A plain DiveMate DB has neither
+        table, so the map is empty.
         """
         if self._dive_tags is None:
             self._dive_tags = {}
@@ -134,6 +138,16 @@ class DiveMate:
                         "JOIN PandiveTag t ON t.Id = dt.TagId "
                         "WHERE t.Name IS NOT NULL AND t.Name != ''"):
                     self._dive_tags.setdefault(r["id"], []).append(r["name"])
+            if self._has_table("PandiveSiteTag") and self._has_table("PandiveTag"):
+                for r in self.conn.execute(
+                        "SELECT l.ID AS id, t.Name AS name "
+                        "FROM Logbook l "
+                        "JOIN PandiveSiteTag st ON st.PlaceId = l.PlaceID "
+                        "JOIN PandiveTag t ON t.Id = st.TagId "
+                        "WHERE t.Name IS NOT NULL AND t.Name != ''"):
+                    cur = self._dive_tags.setdefault(r["id"], [])
+                    if r["name"].lower() not in {t.lower() for t in cur}:
+                        cur.append(r["name"])
         return self._dive_tags
 
     def sac(self) -> dict[int, float]:
