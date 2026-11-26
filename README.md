@@ -1,10 +1,10 @@
 # pandive-cli
 
-Query and extract statistics from a **PanDive** or [DiveMate](https://www.dive-mate.eu/)
-dive logbook. Both apps store the log as a `.ddb` file, a plain SQLite database;
-this tool gives you a clean CLI (`pandive-cli`, or the short alias `pdive`) and a
-small reusable Python library on top of it, so you can slice your dive log
-without writing SQL by hand.
+Query and extract statistics from a [PanDive](https://github.com/javipolo/pandive)
+or [DiveMate](https://www.dive-mate.eu/) dive logbook. Both apps store the log as
+a `.ddb` file, a plain SQLite database; this tool gives you a clean CLI
+(`pandive-cli`, or the short alias `pdive`) and a small reusable Python library
+on top of it, so you can slice your dive log without writing SQL by hand.
 
 ```console
 $ pdive list tank=24 period='last year'
@@ -25,10 +25,11 @@ Number  Divedate    Place                             Depth   Divetime  Tanksize
 ## Origin
 
 This project started as `divemate-cli` (command `dmcli`), a tool for DiveMate
-logbooks. PanDive is a divelog app built as a near drop-in replacement for
-DiveMate: it keeps the DiveMate `.ddb` schema and adds its own `Pandive*` tables
-(structured tags, site tags, …). The tool is now named after PanDive and reads
-those extensions, but **plain DiveMate logbooks remain fully supported**.
+logbooks. [PanDive](https://github.com/javipolo/pandive) is a divelog app built
+as a near drop-in replacement for DiveMate: it keeps the DiveMate `.ddb` schema
+and adds its own `Pandive*` tables (structured tags, site tags, …). The tool is
+now named after PanDive and reads those extensions, but **plain DiveMate
+logbooks remain fully supported**.
 
 ## Features
 
