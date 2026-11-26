@@ -306,3 +306,48 @@ def test_sort_key_date_handles_missing_entrytime():
     # missing Entrytime sorts before any time, never raises
     assert sorted([with_time, no_time], key=key) == [no_time, with_time]
     assert key({"Entrytime": "11:31"}) is None  # no Divedate -> None
+
+
+# --- per-tank fields --------------------------------------------------------
+
+TWO_TANKS = dict(REC, tanks=[
+    {"Tanksize": 24.0, "O2": 27.0, "He": 25.0, "PresS": 200.0, "PresE": 75.0, "Name": None},
+    {"Tanksize": 7.0, "O2": 100.0, "He": 0.0, "PresS": 200.0, "PresE": 150.0, "Name": None},
+], tank_sizes=[24.0, 7.0])
+
+
+@pytest.mark.parametrize("o2,he,name", [
+    (21, 0, "Air"), (None, None, "Air"), (0, 0, "Air"), (32, 0, "EAN32"),
+    (100, 0, "O2"), (99, 0, "O2"), (21, 35, "Tx21/35"), (27.5, 0, "EAN27.5"),
+])
+def test_gas_name(o2, he, name):
+    assert q.gas_name(o2, he) == name
+
+
+def test_gas_matches_any_tank():
+    assert ev("gas=O2", TWO_TANKS) is True
+    assert ev("gas==Tx27/25", TWO_TANKS) is True
+    assert ev("mix=EAN32", TWO_TANKS) is False
+    assert ev("gas=air", dict(REC, tanks=[{"O2": 21.0}])) is True
+
+
+def test_tank_numbers_any_tank():
+    assert ev("he>0", TWO_TANKS) is True
+    assert ev("o2>=100", TWO_TANKS) is True
+    assert ev("endbar<100", TWO_TANKS) is True
+    assert ev("endbar<50", TWO_TANKS) is False
+    assert ev("startbar=200", TWO_TANKS) is True
+
+
+def test_o2_falls_back_to_primary_without_tanks():
+    assert ev("o2=32") is True                     # REC has no tank rows
+
+
+def test_unrecorded_pressures_are_missing():
+    rec = dict(REC, tanks=[{"Tanksize": 15.0, "O2": 32.0, "PresS": 0.0, "PresE": None}])
+    assert q.FIELDS["endbar"].get(rec) == []
+    assert ev("endbar<50", rec) is False
+
+
+def test_sort_by_endbar_uses_smallest_tank():
+    assert q.sort_key("endbar")(TWO_TANKS) == 75.0

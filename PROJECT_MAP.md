@@ -49,7 +49,8 @@ Package `pandive/` (all `.py` relevant):
 - `db.py` — **data-access layer, no printing.** `class LogBook` (open/query the
   SQLite DB) with `dives`, `dive_full`, `dive_profile`, `count`, `stats`,
   `group_count`, `group_buddies`, `dives_per_year`, `tags`, `boundary_number`,
-  `divers`, `tank_sizes`, cached helpers `buddy_names` / `dive_tags` / `sac` /
+  `divers`, `tank_sizes`, cached helpers `buddy_names` / `dive_tags` /
+  `dive_tanks` (per-dive tank rows, empty placeholders dropped) / `sac` /
   `owner_id`. `@dataclass DiveFilter` (structured filter). Module consts:
   `DIVE_COLUMNS`, `_GROUPABLE`, `TEMP_BIN_C`, `EMPTY_SENTINEL`, night-window
   consts. `_group_expr` maps a group key (incl. virtual year/month/week/
@@ -62,7 +63,8 @@ Package `pandive/` (all `.py` relevant):
 - `query.py` — **`--query` filter language** (lark LALR grammar `_GRAMMAR`).
   AST nodes (`And/Or/Not/Compare/Flag/Query`), `FieldSpec` registry `_SPECS` +
   `_ALIASES`, field getters (`_tags` merges comment `#tags` + `db_tags`,
-  `_buddies`, `_water`, `_is_night`…), `parse()`, `predicate()`, `sort_key()`,
+  `_buddies`, `_water`, `_is_night`, per-tank `_gases`/`_o2s`/`_tank_values`…),
+  `gas_name()` (Air/EAN32/O2/Tx21/35), `parse()`, `predicate()`, `sort_key()`,
   typed comparison (`_cmp_text/number/date/bool`), `help_text()`.
 - `dates.py` — **pure date/period helpers**, no DB. `parse_date` (ISO + ES
   `dd-mm-yyyy`), `format_date_es`, `parse_period` ("this month", "2024",
@@ -88,7 +90,7 @@ argv → cli.build_parser → cmd_* (cli.py)
    DiveFilter (structured)  +  query.predicate(text)  ← lark grammar (query.py)
          ↓
    LogBook (db.py): SQL WHERE from DiveFilter → fetch rows → enrich
-     (buddy_names, tank_sizes, dive_tags) → apply query predicate in Python
+     (buddy_names, tanks/tank_sizes, dive_tags) → apply query predicate in Python
          ↓ plain dict rows
    cli.py formatting (_print_table / _print_dive / _stats_lines)
      or chart.py (series/profile) → stdout

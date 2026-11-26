@@ -165,6 +165,40 @@ def _tags(rec: dict) -> list[str]:
     return _TAG_RE.findall(rec.get("Comments") or "") + list(rec.get("db_tags") or [])
 
 
+def gas_name(o2: float | None, he: float | None = None) -> str:
+    """Conventional name of a breathing mix: Air, EAN32, O2, Tx21/35. An unset
+    O2 (None/0) is taken as air."""
+    o2 = o2 or 21.0
+    he = he or 0.0
+    if he > 0:
+        return f"Tx{o2:g}/{he:g}"
+    if o2 >= 99:
+        return "O2"
+    if o2 == 21:
+        return "Air"
+    return f"EAN{o2:g}"
+
+
+def _tank_list(rec: dict) -> list[dict]:
+    return list(rec.get("tanks") or [])
+
+
+def _gases(rec: dict) -> list[str]:
+    return [gas_name(t.get("O2"), t.get("He")) for t in _tank_list(rec)]
+
+
+def _o2s(rec: dict) -> list[float]:
+    tanks = _tank_list(rec)
+    if not tanks:                      # no tank rows: the dive's primary O2
+        return [rec["O2"]] if rec.get("O2") else []
+    return [t.get("O2") or 21.0 for t in tanks]
+
+
+def _tank_values(key: str) -> Callable[[dict], list[float]]:
+    """Per-tank numeric values; 0/None (not recorded) are skipped."""
+    return lambda rec: [t[key] for t in _tank_list(rec) if t.get(key)]
+
+
 def _col(name: str) -> Callable[[dict], Any]:
     return lambda rec: rec.get(name)
 
@@ -182,7 +216,11 @@ _SPECS = [
     FieldSpec("divetime", NUMBER, _col("Divetime"), sql="L.Divetime"),
     FieldSpec("watertemp", NUMBER, _col("Watertemp"), sql="L.Watertemp"),
     FieldSpec("airtemp", NUMBER, _col("Airtemp"), sql="L.Airtemp"),
-    FieldSpec("o2", NUMBER, _col("O2"), sql="L.O2"),
+    FieldSpec("gas", TEXT, _gases, multi=True),
+    FieldSpec("o2", NUMBER, _o2s, multi=True),
+    FieldSpec("he", NUMBER, _tank_values("He"), multi=True),
+    FieldSpec("startbar", NUMBER, _tank_values("PresS"), multi=True),
+    FieldSpec("endbar", NUMBER, _tank_values("PresE"), multi=True),
     FieldSpec("tanksize", NUMBER, lambda r: r.get("tank_sizes") or [], multi=True),
     FieldSpec("sac", NUMBER, _col("SAC")),
     FieldSpec("number", NUMBER, _col("Number"), sql="L.Number"),
@@ -202,6 +240,7 @@ _ALIASES = {
     "temp": "watertemp",
     "tank": "tanksize",
     "rmv": "sac",
+    "mix": "gas",
 }
 
 FIELDS: dict[str, FieldSpec] = {s.key: s for s in _SPECS}
@@ -251,12 +290,15 @@ def help_text() -> str:
         '                  "last 30 days", …   (only = / !=)',
         "",
         "notes: text is case- and accent-insensitive; multi-valued fields",
-        "  (buddy, tanksize) match when any value does; water is salt/fresh.",
+        "  (buddy, tag, tanksize, gas, o2, he, startbar, endbar — one value per",
+        "  tank) match when any value does; water is salt/fresh. gas names a mix:",
+        "  Air, EAN32, O2, Tx21/35.",
         "",
         "examples:",
         "  pdive list region~mallorca sort depth desc limit 10",
         "  pdive count 'depth>=30 and (night or watertemp<16)'",
         "  pdive list period=2025 tag=sidemount",
+        "  pdive list gas=EAN32 endbar<50 --columns number,place,gas,endbar",
         '  pdive list \'place=="Tossa de Mar"\'      # exact, not substring',
         "  pdive group region 'country=spain and depth>20'",
         "",

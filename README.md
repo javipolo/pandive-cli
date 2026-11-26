@@ -198,8 +198,8 @@ Operators by field type:
 
 | Field type | Operators | `=` means |
 |------------|-----------|-----------|
-| text (`place`, `country`, `region`, `comment`, `tag`, `buddy`, `water`) | `=` `~` (contains), `==` (exact), `!=` `!~` (not contains), `!==` (not exact) | contains (case-insensitive) |
-| number (`depth`/`maxdepth`, `avgdepth`, `divetime`/`time`, `watertemp`/`temp`, `airtemp`, `o2`, `tanksize`/`tank`, `sac`/`rmv`, `number`, `year`) | `=` `==` `!=` `!==` `<` `<=` `>` `>=` | equal |
+| text (`place`, `country`, `region`, `comment`, `tag`, `buddy`, `gas`/`mix`, `water`) | `=` `~` (contains), `==` (exact), `!=` `!~` (not contains), `!==` (not exact) | contains (case-insensitive) |
+| number (`depth`/`maxdepth`, `avgdepth`, `divetime`/`time`, `watertemp`/`temp`, `airtemp`, `o2`, `he`, `startbar`, `endbar`, `tanksize`/`tank`, `sac`/`rmv`, `number`, `year`) | `=` `==` `!=` `!==` `<` `<=` `>` `>=` | equal |
 | date (`date`, ISO `YYYY-MM-DD`) | `=` `==` `!=` `!==` `<` `<=` `>` `>=` | equal |
 | boolean (`night`, `weekend`) | bare flag, or `=true` / `=false` | — |
 
@@ -221,8 +221,17 @@ accepts `period=today`, `period=yesterday`, `period="this week"` / `"last week"`
 only `=` / `!=` (`!=` meaning outside the range). Quote any value with spaces.
 
 Values are barewords (`region=Mallorca`, accents are fine); quote anything with
-spaces or punctuation: `place="el toro"`. Multi-valued fields (`buddy`,
-`tanksize`) match when **any** of the dive's values satisfies the comparison.
+spaces or punctuation: `place="el toro"`. Multi-valued fields (`buddy`, `tag`,
+`tanksize`, `gas`, `o2`, `he`, `startbar`, `endbar`) match when **any** of the
+dive's values satisfies the comparison.
+
+**Tanks & gas.** `gas`, `o2`, `he`, `startbar` and `endbar` have one value per
+tank on the dive (stage and deco bottles included), so `gas=EAN32` finds dives
+where any tank carried EAN32 and `endbar<50` dives where any tank surfaced under
+50 bar. `gas` names the mix the usual way: `Air`, `EAN32`, `O2`, `Tx21/35` (an
+unset O₂ counts as air). Pressures that were not recorded (0) are left out.
+Sorting by a multi-valued field uses its smallest value. Tank rows with no size
+and no pressures are empty placeholders and are ignored.
 Matching is done in Python over the selected dives (the dataset is one
 logbook), so the query is powerful without a SQL round-trip; unknown fields,
 bad operators and syntax errors are reported clearly.
@@ -266,7 +275,13 @@ pdive stats weekend=false night=false           # weekday daytime dives
 pdive list period="this month"
 pdive stats period="year 2024"
 pdive list 'date>=2025-06-01 and date<=2025-08-31' --columns Number,Divedate,Place,Depth
+pdive list buddy=ana --columns number,date,place,buddy,gas,endbar
+pdive list 'he>0 or gas=O2' --columns number,place,tanks   # trimix / deco dives
 ```
+
+Tank columns show one value per tank: `gas` (`EAN30 + EAN32`), `o2`, `he`,
+`startbar`, `endbar` (`100 / 25`), and `tanks`, a one-line summary of each tank
+(`24L EAN30 200→100 + 11L EAN32 200→25`).
 
 ### `info`
 

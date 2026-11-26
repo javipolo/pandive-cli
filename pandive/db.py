@@ -101,6 +101,7 @@ class LogBook:
         self._buddies: dict[int, str] | None = None
         self._sac: dict[int, float] | None = None
         self._dive_tags: dict[int, list[str]] | None = None
+        self._dive_tanks: dict[int, list[dict[str, Any]]] | None = None
 
     def buddy_names(self) -> dict[int, str]:
         """Map Buddy.ID -> display name (cached). Buddies live in their own table;
@@ -421,6 +422,7 @@ class LogBook:
             for r in rows:
                 r.pop("BuddyIDs", None)
                 r.pop("tank_sizes", None)
+                r.pop("tanks", None)
                 r.pop("buddies", None)
                 r.pop("db_tags", None)
         return rows
@@ -428,14 +430,12 @@ class LogBook:
     def _enrich(self, rows: list[dict[str, Any]]) -> None:
         """Attach buddy names, tank sizes and structured tags to each row so the
         query evaluator and column renderer can reach those fields."""
-        tanks: dict[int, list[float]] = {}
-        for r in self.conn.execute("SELECT LogID, Tanksize FROM Tank"):
-            if r["Tanksize"]:
-                tanks.setdefault(r["LogID"], []).append(r["Tanksize"])
+        tanks = self.dive_tanks()
         names = self.buddy_names()
         dive_tags = self.dive_tags()
         for r in rows:
-            r["tank_sizes"] = tanks.get(r["ID"], [])
+            r["tanks"] = tanks.get(r["ID"], [])
+            r["tank_sizes"] = [t["Tanksize"] for t in r["tanks"] if t["Tanksize"]]
             r["buddies"] = [names.get(b, f"#{b}")
                             for b in self._parse_ids(r.get("BuddyIDs"))]
             r["db_tags"] = dive_tags.get(r["ID"], [])
@@ -545,6 +545,21 @@ class LogBook:
         row = self.conn.execute(
             f"SELECT {agg}(L.Number) FROM Logbook L{where}", params).fetchone()
         return row[0] if row else None
+
+    def dive_tanks(self) -> dict[int, list[dict[str, Any]]]:
+        """Map Logbook.ID -> the dive's tanks (Tanksize, O2, He, PresS, PresE,
+        Name) in display order. Tanks with no size and no pressures are empty
+        placeholders and are left out. Cached."""
+        if self._dive_tanks is None:
+            out: dict[int, list[dict[str, Any]]] = {}
+            sql = ("SELECT LogID, Tanksize, O2, He, PresS, PresE, Name FROM Tank "
+                   "WHERE COALESCE(Tanksize, 0) > 0 OR COALESCE(PresS, 0) > 0 "
+                   "OR COALESCE(PresE, 0) > 0 ORDER BY LogID, SortOrd, ID")
+            for r in self.conn.execute(sql):
+                t = dict(r)
+                out.setdefault(t.pop("LogID"), []).append(t)
+            self._dive_tanks = out
+        return self._dive_tanks
 
     def _tanks(self, log_id: int) -> list[dict[str, Any]]:
         """Per-dive tanks (size, gas, pressures, name), in display order."""

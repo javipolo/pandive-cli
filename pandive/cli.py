@@ -236,6 +236,32 @@ def _join_multi(vals) -> str | None:
     return ", ".join(str(v) for v in vals) if vals else None
 
 
+def _join_nums(vals, unit: str = "") -> str | None:
+    """Per-tank numbers for a column: '200 / 180', with an optional unit."""
+    return " / ".join(f"{v:g}{unit}" for v in vals) if vals else None
+
+
+def _tanks_cell(r: dict) -> str | None:
+    """One-line summary of a dive's tanks: '24L EAN30 200→100 + 7L O2'."""
+    out = []
+    for t in r.get("tanks") or []:
+        parts = []
+        if t.get("Tanksize"):
+            parts.append(f"{t['Tanksize']:g}L")
+        parts.append(query.gas_name(t.get("O2"), t.get("He")))
+        if t.get("PresS") or t.get("PresE"):
+            ps = f"{t['PresS']:g}" if t.get("PresS") else "?"
+            pe = f"{t['PresE']:g}" if t.get("PresE") else "?"
+            parts.append(f"{ps}→{pe}")
+        out.append(" ".join(parts))
+    return " + ".join(out) or None
+
+
+def _field(name: str):
+    """A column getter that reuses a query field's getter."""
+    return query.FIELDS[name].get
+
+
 # `list --columns` registry: user token (lowercase, aliases included) ->
 # (table header, value getter). Headers match the COLUMN_* formatting dicts
 # above so units/rounding keep working. Multi-valued fields reuse the query
@@ -259,7 +285,13 @@ _LIST_COLUMNS: dict[str, tuple[str, object]] = {
     "watertemp": ("Watertemp", lambda r: r.get("Watertemp")),
     "temp":      ("Watertemp", lambda r: r.get("Watertemp")),
     "airtemp":   ("Airtemp", lambda r: r.get("Airtemp")),
-    "o2":        ("O2", lambda r: r.get("O2")),
+    "o2":        ("O2", lambda r: _join_nums(_field("o2")(r), "%")),
+    "he":        ("He", lambda r: _join_nums(_field("he")(r), "%")),
+    "gas":       ("Gas", lambda r: " + ".join(_field("gas")(r)) or None),
+    "mix":       ("Gas", lambda r: " + ".join(_field("gas")(r)) or None),
+    "startbar":  ("StartBar", lambda r: _join_nums(_field("startbar")(r))),
+    "endbar":    ("EndBar", lambda r: _join_nums(_field("endbar")(r))),
+    "tanks":     ("Tanks", _tanks_cell),
     "sac":       ("SAC", lambda r: r.get("SAC")),
     "rmv":       ("SAC", lambda r: r.get("SAC")),
     "buddy":     ("Buddy", lambda r: _join_multi(dict.fromkeys(query._buddies(r)))),
@@ -272,8 +304,9 @@ _LIST_COLUMNS: dict[str, tuple[str, object]] = {
     "year":      ("Year", lambda r: query._year(r)),
 }
 
-# tokens whose value needs the buddy/tag enrichment kept on the rows
-_ENRICH_COLUMNS = {"buddy", "buddies", "tag", "tags"}
+# tokens whose value needs the buddy/tag/tank enrichment kept on the rows
+_ENRICH_COLUMNS = {"buddy", "buddies", "tag", "tags", "o2", "he", "gas", "mix",
+                   "startbar", "endbar", "tanks"}
 
 DEFAULT_LIST_COLUMNS = ["number", "date", "entrytime", "place", "depth",
                         "divetime", "tanksize", "watertemp", "sac"]
