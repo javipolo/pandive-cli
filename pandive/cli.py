@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 
 from . import query
 from .dates import format_date_es
 from .db import DiveFilter, LogBook
+from .env import DEFAULT_DB_NAME, default_db, getenv
 
-DEFAULT_DB = os.environ.get("DIVEMATE_DB", "DiveMate.ddb")
+DEFAULT_DB = default_db()
 
 
 def _add_filter_args(p: argparse.ArgumentParser) -> None:
@@ -820,7 +820,7 @@ def cmd_pull(db: None, a: argparse.Namespace) -> None:
     # imported lazily so the rest of the CLI works without google-auth installed
     from .gdrive import GDriveConfig, download
     cfg = GDriveConfig.from_env(key_file=a.key, folder_id=a.folder, file_name=a.name)
-    out = a.out or DEFAULT_DB
+    out = a.out or getenv("DB") or DEFAULT_DB_NAME
     meta = download(cfg, out)
     size = f"{meta['bytes']:,} bytes"
     if meta["downloaded_bytes"] != meta["bytes"]:
@@ -906,11 +906,11 @@ def build_parser() -> argparse.ArgumentParser:
     pcomp.set_defaults(func=cmd_completion, no_db=True)
 
     pp = sub.add_parser("pull", help="download the logbook from Google Drive")
-    pp.add_argument("--key", help="service-account JSON key (env DIVEMATE_GDRIVE_KEY)")
-    pp.add_argument("--folder", help="Drive folder ID (env DIVEMATE_GDRIVE_FOLDER)")
-    pp.add_argument("--name", help="file name in the folder (default DiveMate.ddb); "
-                    "NAME.gz is preferred and decompressed")
-    pp.add_argument("--out", help=f"where to save it (default {DEFAULT_DB})")
+    pp.add_argument("--key", help="service-account JSON key (env PANDIVE_GDRIVE_KEY)")
+    pp.add_argument("--folder", help="Drive folder ID (env PANDIVE_GDRIVE_FOLDER)")
+    pp.add_argument("--name", help="file name in the folder (default PanDive-latest.ddb, "
+                    "then DiveMate.ddb); NAME.gz is preferred and decompressed")
+    pp.add_argument("--out", help=f"where to save it (default $PANDIVE_DB or {DEFAULT_DB_NAME})")
     pp.set_defaults(func=cmd_pull, no_db=True)
 
     return p
