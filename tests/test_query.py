@@ -351,3 +351,18 @@ def test_unrecorded_pressures_are_missing():
 
 def test_sort_by_endbar_uses_smallest_tank():
     assert q.sort_key("endbar")(TWO_TANKS) == 75.0
+
+
+def test_gasleft_and_gasused_litres():
+    assert q.FIELDS["gasleft"].get(TWO_TANKS) == 75 * 24 + 150 * 7
+    assert q.FIELDS["gasused"].get(TWO_TANKS) == 125 * 24 + 50 * 7
+    assert ev("gasleft>2500", TWO_TANKS) is True
+    assert q.sort_key("gasleft")(TWO_TANKS) == 2850
+
+
+def test_gasleft_skips_tanks_without_data():
+    rec = dict(REC, tanks=[{"Tanksize": 15.0, "PresS": 200.0, "PresE": 70.0},
+                           {"Tanksize": 7.0, "PresS": None, "PresE": None}])
+    assert q.FIELDS["gasleft"].get(rec) == 1050
+    assert q.FIELDS["gasused"].get(rec) == 1950
+    assert q.FIELDS["gasleft"].get(REC) is None     # no tanks at all

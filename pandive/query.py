@@ -199,6 +199,22 @@ def _tank_values(key: str) -> Callable[[dict], list[float]]:
     return lambda rec: [t[key] for t in _tank_list(rec) if t.get(key)]
 
 
+def _gas_left(rec: dict) -> float | None:
+    """Litres left on surfacing: sum of end pressure x size over the tanks that
+    recorded both. None when no tank did."""
+    vals = [t["PresE"] * t["Tanksize"] for t in _tank_list(rec)
+            if t.get("PresE") and t.get("Tanksize")]
+    return sum(vals) if vals else None
+
+
+def _gas_used(rec: dict) -> float | None:
+    """Litres breathed: sum of (start - end pressure) x size, as SAC uses."""
+    vals = [(t["PresS"] - t["PresE"]) * t["Tanksize"] for t in _tank_list(rec)
+            if t.get("Tanksize") and t.get("PresS") and t.get("PresE") is not None
+            and t["PresS"] > t["PresE"]]
+    return sum(vals) if vals else None
+
+
 def _col(name: str) -> Callable[[dict], Any]:
     return lambda rec: rec.get(name)
 
@@ -222,6 +238,8 @@ _SPECS = [
     FieldSpec("startbar", NUMBER, _tank_values("PresS"), multi=True),
     FieldSpec("endbar", NUMBER, _tank_values("PresE"), multi=True),
     FieldSpec("tanksize", NUMBER, lambda r: r.get("tank_sizes") or [], multi=True),
+    FieldSpec("gasleft", NUMBER, _gas_left),
+    FieldSpec("gasused", NUMBER, _gas_used),
     FieldSpec("sac", NUMBER, _col("SAC")),
     FieldSpec("number", NUMBER, _col("Number"), sql="L.Number"),
     FieldSpec("year", NUMBER, _year, sql="substr(L.Divedate,1,4)"),
@@ -292,13 +310,15 @@ def help_text() -> str:
         "notes: text is case- and accent-insensitive; multi-valued fields",
         "  (buddy, tag, tanksize, gas, o2, he, startbar, endbar — one value per",
         "  tank) match when any value does; water is salt/fresh. gas names a mix:",
-        "  Air, EAN32, O2, Tx21/35.",
+        "  Air, EAN32, O2, Tx21/35. gasleft / gasused are litres summed over the",
+        "  tanks (pressure x size), so tanks of different sizes compare fairly.",
         "",
         "examples:",
         "  pdive list region~mallorca sort depth desc limit 10",
         "  pdive count 'depth>=30 and (night or watertemp<16)'",
         "  pdive list period=2025 tag=sidemount",
         "  pdive list gas=EAN32 endbar<50 --columns number,place,gas,endbar",
+        "  pdive list buddy=ana sort gasleft desc limit 10",
         '  pdive list \'place=="Tossa de Mar"\'      # exact, not substring',
         "  pdive group region 'country=spain and depth>20'",
         "",

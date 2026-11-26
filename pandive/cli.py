@@ -223,8 +223,10 @@ COLUMN_UNITS = {
     "Airtemp": "°C",
     "O2": "%",
     "SAC": "L/min",
+    "GasLeft": "L",
+    "GasUsed": "L",
 }
-COLUMN_ROUND_INT = {"Divetime"}
+COLUMN_ROUND_INT = {"Divetime", "GasLeft", "GasUsed"}
 COLUMN_ROUND_1 = {"SAC"}  # round to 1 decimal for display
 # columns where a stored 0 means "no data" and should render blank, not "0".
 # (Temperatures are excluded: their missing value is the -300 sentinel, so a
@@ -292,6 +294,8 @@ _LIST_COLUMNS: dict[str, tuple[str, object]] = {
     "startbar":  ("StartBar", lambda r: _join_nums(_field("startbar")(r))),
     "endbar":    ("EndBar", lambda r: _join_nums(_field("endbar")(r))),
     "tanks":     ("Tanks", _tanks_cell),
+    "gasleft":   ("GasLeft", lambda r: _field("gasleft")(r)),
+    "gasused":   ("GasUsed", lambda r: _field("gasused")(r)),
     "sac":       ("SAC", lambda r: r.get("SAC")),
     "rmv":       ("SAC", lambda r: r.get("SAC")),
     "buddy":     ("Buddy", lambda r: _join_multi(dict.fromkeys(query._buddies(r)))),
@@ -306,7 +310,7 @@ _LIST_COLUMNS: dict[str, tuple[str, object]] = {
 
 # tokens whose value needs the buddy/tag/tank enrichment kept on the rows
 _ENRICH_COLUMNS = {"buddy", "buddies", "tag", "tags", "o2", "he", "gas", "mix",
-                   "startbar", "endbar", "tanks"}
+                   "startbar", "endbar", "tanks", "gasleft", "gasused"}
 
 DEFAULT_LIST_COLUMNS = ["number", "date", "entrytime", "place", "depth",
                         "divetime", "tanksize", "watertemp", "sac"]

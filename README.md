@@ -199,7 +199,7 @@ Operators by field type:
 | Field type | Operators | `=` means |
 |------------|-----------|-----------|
 | text (`place`, `country`, `region`, `comment`, `tag`, `buddy`, `gas`/`mix`, `water`) | `=` `~` (contains), `==` (exact), `!=` `!~` (not contains), `!==` (not exact) | contains (case-insensitive) |
-| number (`depth`/`maxdepth`, `avgdepth`, `divetime`/`time`, `watertemp`/`temp`, `airtemp`, `o2`, `he`, `startbar`, `endbar`, `tanksize`/`tank`, `sac`/`rmv`, `number`, `year`) | `=` `==` `!=` `!==` `<` `<=` `>` `>=` | equal |
+| number (`depth`/`maxdepth`, `avgdepth`, `divetime`/`time`, `watertemp`/`temp`, `airtemp`, `o2`, `he`, `startbar`, `endbar`, `tanksize`/`tank`, `gasleft`, `gasused`, `sac`/`rmv`, `number`, `year`) | `=` `==` `!=` `!==` `<` `<=` `>` `>=` | equal |
 | date (`date`, ISO `YYYY-MM-DD`) | `=` `==` `!=` `!==` `<` `<=` `>` `>=` | equal |
 | boolean (`night`, `weekend`) | bare flag, or `=true` / `=false` | — |
 
@@ -232,6 +232,12 @@ where any tank carried EAN32 and `endbar<50` dives where any tank surfaced under
 unset O₂ counts as air). Pressures that were not recorded (0) are left out.
 Sorting by a multi-valued field uses its smallest value. Tank rows with no size
 and no pressures are empty placeholders and are ignored.
+
+`gasleft` and `gasused` are single numbers in **litres**, summed over the dive's
+tanks: `gasleft` is end pressure × size (the gas you surfaced with), `gasused`
+is (start − end) × size, the same figure SAC is built from. Adding up bars of
+tanks of different sizes means nothing physically; litres compare fairly, so
+`sort gasleft desc` ranks dives by the reserve you really came up with.
 Matching is done in Python over the selected dives (the dataset is one
 logbook), so the query is powerful without a SQL round-trip; unknown fields,
 bad operators and syntax errors are reported clearly.
@@ -277,11 +283,12 @@ pdive stats period="year 2024"
 pdive list 'date>=2025-06-01 and date<=2025-08-31' --columns Number,Divedate,Place,Depth
 pdive list buddy=ana --columns number,date,place,buddy,gas,endbar
 pdive list 'he>0 or gas=O2' --columns number,place,tanks   # trimix / deco dives
+pdive list buddy=ana sort gasleft desc --columns place,buddy,tanks,gasleft
 ```
 
 Tank columns show one value per tank: `gas` (`EAN30 + EAN32`), `o2`, `he`,
 `startbar`, `endbar` (`100 / 25`), and `tanks`, a one-line summary of each tank
-(`24L EAN30 200→100 + 11L EAN32 200→25`).
+(`24L EAN30 200→100 + 11L EAN32 200→25`); `gasleft` / `gasused` show litres.
 
 ### `info`
 
