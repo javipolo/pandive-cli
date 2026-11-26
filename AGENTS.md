@@ -1,8 +1,10 @@
-# divemate-cli — notes for Claude
+# pandive-cli — notes for Claude
 
-Query/stats CLI for a DiveMate `.ddb` (SQLite) logbook. `db.py` is the
-frontend-agnostic data layer (no printing); `cli.py` is the argparse frontend;
-`dates.py` holds pure date/period helpers; `chart.py` renders terminal charts.
+Query/stats CLI for a PanDive / DiveMate `.ddb` (SQLite) logbook (the project
+was formerly `divemate-cli`; commands are `pandive-cli` and the alias `pdive`).
+`db.py` is the frontend-agnostic data layer (no printing); `cli.py` is the
+argparse frontend; `dates.py` holds pure date/period helpers; `env.py` reads the
+`PANDIVE_*` settings; `chart.py` renders terminal charts.
 
 ## Workflow
 
@@ -12,9 +14,9 @@ frontend-agnostic data layer (no printing); `cli.py` is the argparse frontend;
   starting the next.
 - **Always commit after making changes.** When a change is done, commit it
   without waiting to be asked; never leave work uncommitted. Push only when asked.
-- `completions/dmcli.bash` is generated from the CLI parser. `make hooks` installs
-  a pre-commit hook that regenerates it when `divemate/cli.py` changes; otherwise
-  run `make completion` after CLI changes.
+- `completions/pandive-cli.bash` is generated from the CLI parser. `make hooks`
+  installs a pre-commit hook that regenerates it when `pandive/cli.py` changes;
+  otherwise run `make completion` after CLI changes.
 
 ## Mantenimiento del Mapa del Proyecto
 
@@ -28,6 +30,7 @@ frontend-agnostic data layer (no printing); `cli.py` is the argparse frontend;
 
 ## Sample database
 
-A sample DiveMate `.ddb` for manual testing is pointed to by `DIVEMATE_DB` in
-`~/.config/divemate-cli/config`. Source that file (`. ~/.config/divemate-cli/config`)
-and export `DIVEMATE_DB` to run the CLI against it.
+A sample `.ddb` for manual testing is pointed to by `PANDIVE_DB` (or the legacy
+`DIVEMATE_DB`) in `~/.config/pandive-cli/config`, falling back to
+`~/.config/divemate-cli/config`. Source that file and export the variable to run
+the CLI against it.

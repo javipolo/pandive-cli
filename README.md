@@ -1,12 +1,13 @@
-# divemate-cli
+# pandive-cli
 
-Query and extract statistics from a [DiveMate](https://www.dive-mate.eu/) dive
-logbook. A DiveMate `.ddb` export is a plain SQLite database; this tool gives you
-a clean CLI and a small reusable Python library on top of it, so you can slice
-your dive log without writing SQL by hand.
+Query and extract statistics from a **PanDive** or [DiveMate](https://www.dive-mate.eu/)
+dive logbook. Both apps store the log as a `.ddb` file, a plain SQLite database;
+this tool gives you a clean CLI (`pandive-cli`, or the short alias `pdive`) and a
+small reusable Python library on top of it, so you can slice your dive log
+without writing SQL by hand.
 
 ```console
-$ dmcli list tank=24 period='last year'
+$ pdive list tank=24 period='last year'
 Dives — query 'tank="24" period="last year"'
 Number  Divedate    Place                             Depth   Divetime  Tanksize  Watertemp
 ------  ----------  --------------------------------  ------  --------  --------  ---------
@@ -20,6 +21,14 @@ Number  Divedate    Place                             Depth   Divetime  Tanksize
 
 7 dive(s)
 ```
+
+## Origin
+
+This project started as `divemate-cli` (command `dmcli`), a tool for DiveMate
+logbooks. PanDive is a divelog app built as a near drop-in replacement for
+DiveMate: it keeps the DiveMate `.ddb` schema and adds its own `Pandive*` tables
+(structured tags, site tags, …). The tool is now named after PanDive and reads
+those extensions, but **plain DiveMate logbooks remain fully supported**.
 
 ## Features
 
@@ -40,10 +49,11 @@ Number  Divedate    Place                             Depth   Divetime  Tanksize
 pip install -e .
 ```
 
-This adds a `divemate` command. You can also run it without installing:
+This adds the `pandive-cli` command and its short alias `pdive`. You can also
+run it without installing:
 
 ```bash
-python -m divemate.cli ...
+python -m pandive.cli ...
 ```
 
 ## Pointing at your database
@@ -51,51 +61,57 @@ python -m divemate.cli ...
 The tool needs the path to your `.ddb` file. In order of precedence:
 
 1. `--db PATH` on the command line.
-2. The `DIVEMATE_DB` environment variable (which you can set once in the
+2. The `PANDIVE_DB` environment variable (which you can set once in the
    [config file](#configuration-file)).
-3. Default: `DiveMate.ddb` in the current directory.
+3. Default: `PanDive.ddb` in the current directory, or `DiveMate.ddb` if that is
+   the only one there.
 
 ```bash
-dmcli --db ~/dives/DiveMate.ddb stats year=2026
-export DIVEMATE_DB=~/dives/DiveMate.ddb   # then omit --db
+pdive --db ~/dives/PanDive.ddb stats year=2026
+export PANDIVE_DB=~/dives/PanDive.ddb   # then omit --db
 ```
+
+Every `PANDIVE_*` variable can also be given with its old `DIVEMATE_*` name
+(`DIVEMATE_DB`, `DIVEMATE_GDRIVE_KEY`, …), so setups from the `divemate-cli` days
+keep working; the `PANDIVE_*` name wins when both are set.
 
 ## Configuration file
 
 Instead of exporting variables every time, put them in a config file that the
-`dmcli` wrapper loads automatically:
+`pandive-cli` / `pdive` wrapper loads automatically:
 
 ```
-~/.config/divemate-cli/config
+~/.config/pandive-cli/config
 ```
 
-(Respects `$XDG_CONFIG_HOME`; override the whole path with `$DIVEMATE_CONFIG`.)
+(Respects `$XDG_CONFIG_HOME`; override the whole path with `$PANDIVE_CONFIG`.
+If that file doesn't exist, the old `~/.config/divemate-cli/config` is read.)
 
 Install the documented example and edit it:
 
 ```bash
 make config           # copies config.example, won't overwrite an existing one
-$EDITOR ~/.config/divemate-cli/config
+$EDITOR ~/.config/pandive-cli/config
 ```
 
 It is sourced as shell, so it is plain `KEY="value"` lines (you may use `$HOME`):
 
 ```sh
-DIVEMATE_DB="$HOME/dives/DiveMate.ddb"
-DIVEMATE_GDRIVE_KEY="$HOME/.config/divemate-cli/service-account.json"
-DIVEMATE_GDRIVE_FOLDER="xxxxxxxxxxxxxxxxxxxxxxxxxxx"
+PANDIVE_DB="$HOME/dives/PanDive.ddb"
+PANDIVE_GDRIVE_KEY="$HOME/.config/pandive-cli/service-account.json"
+PANDIVE_GDRIVE_FOLDER="xxxxxxxxxxxxxxxxxxxxxxxxxxx"
 ```
 
 See [`config.example`](config.example) for every supported variable. A variable
 already set in your environment **overrides** the file, so one-off overrides like
-`DIVEMATE_DB=/tmp/other.ddb dmcli list` still work.
+`PANDIVE_DB=/tmp/other.ddb pdive list` still work.
 
 > The config file is read by the wrapper script. When you run the CLI natively
-> (`python -m divemate.cli`), set the environment variables yourself.
+> (`python -m pandive.cli`), set the environment variables yourself.
 
 ## Commands
 
-Run `divemate <command> --help` for the full option list of any command.
+Run `pdive <command> --help` for the full option list of any command.
 
 | Command | What it does |
 |---------|--------------|
@@ -113,7 +129,7 @@ Run `divemate <command> --help` for the full option list of any command.
 | `pull` | Download the logbook from Google Drive (see below) |
 
 `--json` is a global flag — put it before the command:
-`dmcli --json list year=2026`.
+`pdive --json list year=2026`.
 
 ### Filters
 
@@ -147,20 +163,20 @@ negation, numeric and date comparisons — and (for `list`) sorting and limiting
 Use `-q` / `--query` with an expression, or just type it as bare trailing words.
 
 ```sh
-dmcli list  '(region=Mallorca and place~toro) or region=Catalunya'
-dmcli count 'maxdepth>=10'
-dmcli list  'sac<18 or tank=15'
-dmcli group region --query 'night and divetime>50'
-dmcli list  region~mallorca sort depth desc limit 10     # no quotes needed here
+pdive list  '(region=Mallorca and place~toro) or region=Catalunya'
+pdive count 'maxdepth>=10'
+pdive list  'sac<18 or tank=15'
+pdive group region --query 'night and divetime>50'
+pdive list  region~mallorca sort depth desc limit 10     # no quotes needed here
 ```
 
 You can also drop the `--query` and the quotes and just append the expression as
 trailing words — they are joined into the query. These are equivalent:
 
 ```sh
-dmcli graph count tag=sidemount region=mallorca
-dmcli graph count 'tag=sidemount region=mallorca'
-dmcli graph count --query 'tag=sidemount and region=mallorca'
+pdive graph count tag=sidemount region=mallorca
+pdive graph count 'tag=sidemount region=mallorca'
+pdive graph count --query 'tag=sidemount and region=mallorca'
 ```
 
 If you pass both `--query` and trailing words, they are combined with AND. (On
@@ -194,7 +210,7 @@ Text matching is accent-insensitive as well as case-insensitive, so `buddy~tomas
 matches `Tomás` and `Tomàs`, and `place~palamos` matches `Palamós`.
 
 `tag=cave` matches a `#cave` tag in the comments (give it without the `#`), the
-same tags `dmcli tags` lists.
+same tags `pdive tags` lists.
 
 `period` is a date-range shortcut, expanded before evaluation into a `date`
 range — `period="last year"` becomes `date>=2025-01-01 and date<=2025-12-31`. It
@@ -216,9 +232,9 @@ field; default direction is `desc`; missing values sort last. A directives-only
 query (no filter) is allowed, e.g. `sort depth limit 5`.
 
 ```sh
-dmcli list region~mallorca sort depth desc limit 10   # ten deepest in Mallorca
-dmcli list sort sac asc limit 5                        # five most air-efficient
-dmcli list 'divetime>=60' sort divetime desc          # longest dives first
+pdive list region~mallorca sort depth desc limit 10   # ten deepest in Mallorca
+pdive list sort sac asc limit 5                        # five most air-efficient
+pdive list 'divetime>=60' sort divetime desc          # longest dives first
 ```
 
 `sort`, `limit`, `asc`, `desc` are reserved words (still usable as values after
@@ -232,23 +248,23 @@ filtering go in the query. Results default to **newest first** (`sort date desc`
 `--columns a,b,c` chooses the displayed columns.
 
 ```bash
-dmcli list 100-130                              # dives numbered 100 through 130
-dmcli list 500                                  # just dive 500
-dmcli list 700-                                 # dive 700 to the latest
-dmcli list 'sac>=18'                            # air-hog dives (high SAC)
-dmcli list 'sac<=12' --columns Number,Place,SAC # your most efficient dives
-dmcli list year=2026 tank=24.0
-dmcli list sort depth desc limit 10             # ten deepest dives
-dmcli list sort divetime desc                   # longest dives first
-dmcli list sort sac asc limit 5                 # five most air-efficient dives
-dmcli list tag=sidemount year=2026              # dives tagged #sidemount
-dmcli list 'comment~ejercicio'                  # free-text comment search
-dmcli tags                                      # see every #tag you use
-dmcli list weekend night                        # night dives on weekends
-dmcli stats weekend=false night=false           # weekday daytime dives
-dmcli list period="this month"
-dmcli stats period="year 2024"
-dmcli list 'date>=2025-06-01 and date<=2025-08-31' --columns Number,Divedate,Place,Depth
+pdive list 100-130                              # dives numbered 100 through 130
+pdive list 500                                  # just dive 500
+pdive list 700-                                 # dive 700 to the latest
+pdive list 'sac>=18'                            # air-hog dives (high SAC)
+pdive list 'sac<=12' --columns Number,Place,SAC # your most efficient dives
+pdive list year=2026 tank=24.0
+pdive list sort depth desc limit 10             # ten deepest dives
+pdive list sort divetime desc                   # longest dives first
+pdive list sort sac asc limit 5                 # five most air-efficient dives
+pdive list tag=sidemount year=2026              # dives tagged #sidemount
+pdive list 'comment~ejercicio'                  # free-text comment search
+pdive tags                                      # see every #tag you use
+pdive list weekend night                        # night dives on weekends
+pdive stats weekend=false night=false           # weekday daytime dives
+pdive list period="this month"
+pdive stats period="year 2024"
+pdive list 'date>=2025-06-01 and date<=2025-08-31' --columns Number,Divedate,Place,Depth
 ```
 
 ### `info`
@@ -258,7 +274,7 @@ gear, each tank (size, gas mix, start→end pressure) and the comment — looked
 by its dive number.
 
 ```console
-$ dmcli info 262
+$ pdive info 262
 262 - Begur. Furió Fitó
 ───────────────────────────
 Date          15-08-2021
@@ -286,7 +302,7 @@ axis (metres, surface at the top) and temperature in red on its own right axis
 key.
 
 ```console
-$ dmcli info 709
+$ pdive info 709
 ...
                      709 - Shark and Yolanda Reef
  0┤▀▀▀▀▚▖                                                        ▐▀├30
@@ -300,15 +316,15 @@ $ dmcli info 709
 ```
 
 Instead of a number you can pass `last` (the highest-numbered dive) or `first`,
-e.g. `dmcli info last`.
+e.g. `pdive info last`.
 
 A dive number is only unique per diver; if several profiles share it, all are
-shown — pass `--diver ID` (see `dmcli divers`) to pick one.
+shown — pass `--diver ID` (see `pdive divers`) to pick one.
 
 ### `stats`
 
 ```console
-$ dmcli stats year=2026 tank=24.0
+$ pdive stats year=2026 tank=24.0
 count                  6
 total_divetime_min     598.5
 total_divetime_h       10
@@ -335,12 +351,12 @@ value}` points instead.
 Dives missing the field (or with a 0 that means "no data") leave a gap.
 
 ```bash
-dmcli graph sac year=2024                # how your air consumption trends
-dmcli graph depth place~Tossa            # max depth per dive at a site
-dmcli graph watertemp                    # water temperature over your whole log
-dmcli graph count buddy~Lushka           # dives with a buddy, per month
-dmcli graph count --by week period=2025  # dives per week in 2025
-dmcli graph count --by year              # dives per year across the whole log
+pdive graph sac year=2024                # how your air consumption trends
+pdive graph depth place~Tossa            # max depth per dive at a site
+pdive graph watertemp                    # water temperature over your whole log
+pdive graph count buddy~Lushka           # dives with a buddy, per month
+pdive graph count --by week period=2025  # dives per week in 2025
+pdive graph count --by year              # dives per year across the whole log
 ```
 
 ### `group`
@@ -364,20 +380,20 @@ e.g. `Top 10 places by number of dives — query 'year=2026'`. It's dimmed in a
 terminal and omitted from `--json` output.
 
 ```bash
-dmcli group place --limit 10                # ten most-dived sites
-dmcli group country                         # dives per country
-dmcli group tanksize                        # dives per tank size
-dmcli group year --sort value               # dives per year, chronological
-dmcli group month year=2026 tag=sidemount   # sidemount per month in 2026
-dmcli group weekend                         # weekday vs weekend dives
-dmcli group night year=2026                 # night vs day dives in 2026
-dmcli group buddy place~Tossa --limit 5     # top buddies at Tossa
+pdive group place --limit 10                # ten most-dived sites
+pdive group country                         # dives per country
+pdive group tanksize                        # dives per tank size
+pdive group year --sort value               # dives per year, chronological
+pdive group month year=2026 tag=sidemount   # sidemount per month in 2026
+pdive group weekend                         # weekday vs weekend dives
+pdive group night year=2026                 # night vs day dives in 2026
+pdive group buddy place~Tossa --limit 5     # top buddies at Tossa
 ```
 
 ### `years`
 
 ```console
-$ dmcli years
+$ pdive years
 year  n
 ----  ---
 ...
@@ -389,76 +405,82 @@ year  n
 ### `tanks`
 
 ```console
-$ divemate tanks
+$ pdive tanks
 7 11 11.1 12 12.2 13.2 15 24
 ```
 
 ## Shell completion (bash)
 
-`dmcli` ships a bash completion that completes subcommands, their options and the
-value lists for `group`/`graph`. A ready-made script lives at
-[`completions/dmcli.bash`](completions/dmcli.bash).
+`pandive-cli` ships a bash completion (for both `pandive-cli` and `pdive`) that
+completes subcommands, their options and the value lists for `group`/`graph`. A
+ready-made script lives at
+[`completions/pandive-cli.bash`](completions/pandive-cli.bash).
 
 Install it by sourcing it from your `~/.bashrc`:
 
 ```bash
-echo 'source /path/to/divemate-cli/completions/dmcli.bash' >> ~/.bashrc
-# or drop it where bash-completion looks:
-cp completions/dmcli.bash ~/.local/share/bash-completion/completions/dmcli
+echo 'source /path/to/pandive-cli/completions/pandive-cli.bash' >> ~/.bashrc
+# or drop it where bash-completion looks (one copy per command name):
+cp completions/pandive-cli.bash ~/.local/share/bash-completion/completions/pandive-cli
+ln -s pandive-cli ~/.local/share/bash-completion/completions/pdive
 ```
 
 The script is **generated from the CLI's own argument parser**, so it never
 drifts from the code. After adding commands or flags, regenerate it with:
 
 ```bash
-make completion            # writes completions/dmcli.bash
+make completion            # writes completions/pandive-cli.bash
 # equivalently:
-dmcli completion bash > completions/dmcli.bash
+pdive completion bash > completions/pandive-cli.bash
 ```
 
 Or let it happen automatically: `make hooks` enables the project git hooks
-(`.githooks`), whose pre-commit regenerates and stages `completions/dmcli.bash`
-whenever `divemate/cli.py` changes (it chains to any existing `.git/hooks`).
+(`.githooks`), whose pre-commit regenerates and stages `completions/pandive-cli.bash`
+whenever `pandive/cli.py` changes (it chains to any existing `.git/hooks`).
 
 ## Running in a container (podman)
 
 No local Python or dependency install needed — build an image once and drive it
-through the `dmcli` wrapper, which runs podman and auto-mounts your
+through the `pandive-cli` wrapper (or its `pdive` symlink), which runs podman and auto-mounts your
 logbook read-only.
 
 ```bash
-# build the image and install the wrapper on your PATH in one step
+# build the image and install the wrapper (+ pdive link) on your PATH in one step
 make install
 
 # or do it by hand:
-podman build -t divemate-cli .                 # = make build
-cp dmcli ~/.local/bin/ && chmod +x ~/.local/bin/dmcli
+podman build -t pandive-cli .                  # = make build
+install -m 0755 pandive-cli ~/.local/bin/
+ln -sf pandive-cli ~/.local/bin/pdive
 # ...or just alias it
-alias dmcli='/path/to/divemate-cli/dmcli'
+alias pdive='/path/to/pandive-cli/pandive-cli'
 ```
 
 Then use it exactly like the CLI, minus `--db` (the wrapper handles the mount):
 
 ```bash
-# uses ./DiveMate.ddb in the current directory
-dmcli list year=2026 tank=24.0
+# uses ./PanDive.ddb (or ./DiveMate.ddb) in the current directory
+pdive list year=2026 tank=24.0
 
 # or point at a logbook anywhere
-DIVEMATE_DB=~/dives/DiveMate.ddb dmcli stats year=2026
+PANDIVE_DB=~/dives/DiveMate.ddb pdive stats year=2026
+pdive --db ~/dives/PanDive.ddb stats year=2026
 
 # JSON out, piped like any command
-DIVEMATE_DB=~/dives/DiveMate.ddb dmcli --json years | jq
+pdive --json years | jq
 ```
 
 How the wrapper finds the database (first that exists wins):
 
-1. `$DIVEMATE_DB` — path to a `.ddb` file
-2. `./DiveMate.ddb` in the current directory
+1. `--db PATH` — the wrapper mounts it for you
+2. `$PANDIVE_DB` — path to a `.ddb` file
+3. `./PanDive.ddb` in the current directory
+4. `./DiveMate.ddb` in the current directory
 
 The file is bind-mounted read-only with an SELinux relabel (`:ro,Z`), so it
 works out of the box on Fedora/RHEL. The logbook is **never** copied into the
 image (excluded via `.containerignore`). Override the image name with
-`DIVEMATE_IMAGE` if you tagged it differently.
+`PANDIVE_IMAGE` if you tagged it differently.
 
 ### Running the image manually (non-root)
 
@@ -469,8 +491,8 @@ wrapper, pass the same flag so you get a matching non-root user:
 
 ```bash
 podman run --rm -i --userns=keep-id \
-  -v ~/dives/DiveMate.ddb:/data/DiveMate.ddb:ro,Z \
-  localhost/divemate-cli:latest list year=2026
+  -v ~/dives/PanDive.ddb:/data/PanDive.ddb:ro,Z \
+  localhost/pandive-cli:latest list year=2026
 ```
 
 Without `--userns=keep-id`, rootless podman maps the container's `root` to your
@@ -481,8 +503,8 @@ differs from it. See the Containerfile comment for details.
 
 ## Syncing from Google Drive (`pull`)
 
-The DiveMate phone app uploads the `.ddb` to a Google Drive folder. `divemate
-pull` downloads it so you always query the latest log.
+The PanDive (or DiveMate) phone app uploads the `.ddb` to a Google Drive folder.
+`pdive pull` downloads it so you always query the latest log.
 
 Access uses a **service account**: you share only the target folder with its
 email, so its reach is limited to that one folder, and it authenticates with a
@@ -507,18 +529,20 @@ Set these once in the [config file](#configuration-file) (recommended), or expor
 them:
 
 ```bash
-export DIVEMATE_GDRIVE_KEY=~/secrets/divemate-sa.json   # the JSON key
-export DIVEMATE_GDRIVE_FOLDER=<FOLDER_ID>
-export DIVEMATE_DB=~/dives/DiveMate.ddb                  # where to save it
+export PANDIVE_GDRIVE_KEY=~/secrets/pandive-sa.json   # the JSON key
+export PANDIVE_GDRIVE_FOLDER=<FOLDER_ID>
+export PANDIVE_DB=~/dives/PanDive.ddb                  # where to save it
 
-dmcli pull            # downloads DiveMate.ddb into DIVEMATE_DB
-dmcli stats period="this year"
+pdive pull            # downloads the logbook into PANDIVE_DB
+pdive stats period="this year"
 ```
 
-Flags override the env vars: `--key`, `--folder`, `--name`, `--out`. The default
-remote file name is `DiveMate.ddb` (change with `--name`/`DIVEMATE_GDRIVE_FILE`).
-The app uploads the log gzip-compressed, so `pull` first looks for `<name>.gz`
-and decompresses it, falling back to the plain `<name>` if there is no `.gz`.
+Flags override the env vars: `--key`, `--folder`, `--name`, `--out`. Without
+`--name`/`PANDIVE_GDRIVE_FILE`, `pull` looks for PanDive's upload,
+`PanDive-latest.ddb`, and then for DiveMate's, `DiveMate.ddb`. For each name it
+first tries `<name>.gz` (the log uploaded gzip-compressed) and decompresses it,
+falling back to the plain `<name>`. Without `--out`/`PANDIVE_DB` it saves to
+`./PanDive.ddb`.
 The download is atomic (temp file then rename), so a half-finished transfer never
 clobbers your existing log.
 
@@ -528,19 +552,19 @@ Running natively (not in the container) needs the extra dependency:
 pip install -e '.[gdrive]'
 ```
 
-With the container wrapper, `dmcli pull` mounts the DB directory
+With the container wrapper, `pdive pull` mounts the DB directory
 read-write and the key file read-only automatically.
 
 ## Library use
 
-The CLI is a thin wrapper over `divemate.db`, which is UI-agnostic: it does no
+The CLI is a thin wrapper over `pandive.db`, which is UI-agnostic: it does no
 printing, returns plain dicts, and opens the database read-only. Reuse it from a
 script, a notebook, or a web backend.
 
 ```python
-from divemate import DiveMate, DiveFilter
+from pandive import LogBook, DiveFilter
 
-with DiveMate("DiveMate.ddb") as db:
+with LogBook("PanDive.ddb") as db:     # a DiveMate .ddb works too
     f = DiveFilter(year=2026, tanksize=24.0)
 
     dives = db.dives(f)                 # list[dict]
@@ -561,7 +585,7 @@ ignored (`weekend`/`night` are tri-state: `True`, `False`, or `None`).
 For the CLI's full expression language, parse a query and pass its predicate:
 
 ```python
-from divemate import query
+from pandive import query
 pred = query.predicate("region~mallorca and (depth>=30 or night)")
 deep = db.dives(DiveFilter(), predicate=pred)
 ```
@@ -573,15 +597,16 @@ also accepted by `count`/`stats`/`group_count`/`dives_per_year`/`tags`).
 ## Project layout
 
 ```
-divemate/
-  __init__.py   exports DiveMate, DiveFilter
+pandive/
+  __init__.py   exports LogBook, DiveFilter
   db.py         library — data access, filtering, stats (no I/O)
   dates.py      date/period parsing helpers (pure)
+  env.py        PANDIVE_* settings (DIVEMATE_* fallback), default DB path
   cli.py        argparse command-line frontend
 pyproject.toml
 ```
 
-A web frontend would import `divemate.db` directly; the dicts it returns are
+A web frontend would import `pandive.db` directly; the dicts it returns are
 already JSON-serialisable.
 
 ## Notes on the data
@@ -589,9 +614,9 @@ already JSON-serialisable.
 - Dates are stored as `YYYY-MM-DD` text; the `date`/`year`/`period` query fields
   compare on that.
 - `Divetime` is in minutes, stored as a fractional number (e.g. `80.0167`).
-- A DiveMate DB can hold **several diver profiles** (dive-computer imports, demo
-  data, buddies). Every command shows only *your* dives by default — the profile
-  with the most dives, treated as the owner. Run `dmcli divers` to see them
+- A PanDive / DiveMate DB can hold **several diver profiles** (dive-computer
+  imports, demo data, buddies). Every command shows only *your* dives by
+  default — the profile with the most dives, treated as the owner. Run `pdive divers` to see them
   all; use `--diver ID` or `--all-divers` to change the selection.
 - DiveMate **soft-deletes** dives: it keeps the row but sets `Status = 2` and
   blanks the place/tank. These are excluded from every command by default; pass
