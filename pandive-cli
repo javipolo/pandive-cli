@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+#
+# Run pandive-cli inside a podman container, auto-mounting the PanDive (or
+# DiveMate) logbook read-only. No local Python / dependency install needed.
+# `pdive` is a short alias: a symlink to this script.
+#
+# Build the image once:
+#   podman build -t pandive-cli /path/to/pandive-cli
+#
+# Then install this script (and the pdive symlink) on your PATH:
+#   make install
+# or alias it:
+#   alias pdive='/path/to/pandive-cli/pandive-cli'
+#
+# Usage is identical to the CLI. Pick the DB (first that exists wins) via:
+#   --db <path>               (flag, overrides everything; mounted for you)
+#   $PANDIVE_DB               (path to a .ddb file)
+#   ./PanDive.ddb             (current directory)
+#   ./DiveMate.ddb            (current directory, if there is no PanDive.ddb)
+#
+#   pdive list --year 2026 --tank 24.0
+#   pdive --db ~/dives/DiveMate.ddb stats --year 2026
+#   PANDIVE_DB=~/dives/PanDive.ddb pdive stats --year 2026
+#
+# Every PANDIVE_* setting can still be given with its old DIVEMATE_* name.
+
+set -euo pipefail
+
+PROG="$(basename "$0")"
+
+# Known settings, as the suffix after PANDIVE_ (or the legacy DIVEMATE_).
+SUFFIXES=(DB IMAGE GDRIVE_KEY GDRIVE_FOLDER GDRIVE_FILE)
+
+# Fill PANDIVE_X from the legacy DIVEMATE_X when only the latter is set.
+legacy_names() {
+	local s p d
+	for s in "${SUFFIXES[@]}"; do
+		p="PANDIVE_$s" d="DIVEMATE_$s"
+		if [[ -z "${!p:-}" && -n "${!d:-}" ]]; then
+			printf -v "$p" '%s' "${!d}"
+		fi
+		unset "$d"
+	done
+}
+
+# Locate the config file: ~/.config/pandive-cli, falling back to the old
+# ~/.config/divemate-cli. Override with $PANDIVE_CONFIG (or $DIVEMATE_CONFIG).
+CONFIG="${PANDIVE_CONFIG:-${DIVEMATE_CONFIG:-}}"
+if [[ -z "$CONFIG" ]]; then
+	base="${XDG_CONFIG_HOME:-$HOME/.config}"
+	if [[ -f "$base/pandive-cli/config" ]]; then
+		CONFIG="$base/pandive-cli/config"
+	else
+		CONFIG="$base/divemate-cli/config"
+	fi
+fi
+
+legacy_names
+if [[ -f "$CONFIG" ]]; then
+	# snapshot env-provided values so they win over the file
+	for s in "${SUFFIXES[@]}"; do
+		v="PANDIVE_$s"
+		[[ -n "${!v+x}" ]] && eval "__env_$v=\${$v}"
+	done
+	set -a
+	# shellcheck disable=SC1090
+	source "$CONFIG"
+	set +a
+	legacy_names
+	for s in "${SUFFIXES[@]}"; do
+		v="PANDIVE_$s" n="__env_PANDIVE_$s"
+		[[ -n "${!n+x}" ]] && eval "$v=\${$n}"
+	done
+fi
+for s in "${SUFFIXES[@]}"; do
+	v="PANDIVE_$s"
+	[[ -n "${!v+x}" ]] && export "$v"
+done
+
+IMAGE="${PANDIVE_IMAGE:-localhost/pandive-cli:latest}"
+
+# Pull a --db flag out of the CLI args and honour it here: the container only
+# sees the DB we mount, so --db has to be resolved on the host, not passed
+# through. A flag value wins over $PANDIVE_DB and the ./PanDive.ddb default.
+ARGS=()
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--db) PANDIVE_DB="${2:?--db needs a path}"; shift 2 ;;
+		--db=*) PANDIVE_DB="${1#--db=}"; shift ;;
+		*) ARGS+=("$1"); shift ;;
+	esac
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
+
+if [[ -n "${PANDIVE_DB:-}" ]]; then
+	DB="$PANDIVE_DB"
+elif [[ ! -f "$PWD/PanDive.ddb" && -f "$PWD/DiveMate.ddb" ]]; then
+	DB="$PWD/DiveMate.ddb"
+else
+	DB="$PWD/PanDive.ddb"
+fi
+
+if ! podman image exists "$IMAGE"; then
+	echo "$PROG: image '$IMAGE' not found. Build it with:" >&2
+	echo "  podman build -t pandive-cli <path-to-repo>" >&2
+	exit 1
+fi
+
+# 'pull' downloads the DB from Google Drive: it needs a WRITABLE mount of the
+# DB's directory (the file may not exist yet) and the service-account key.
+if [[ "${1:-}" == "pull" ]]; then
+	DBDIR="$(dirname "$DB")"
+	DBNAME="$(basename "$DB")"
+	mkdir -p "$DBDIR"
+	KEY="${PANDIVE_GDRIVE_KEY:?set PANDIVE_GDRIVE_KEY to the service-account JSON key}"
+	KEY="$(readlink -f "$KEY")"
+	exec podman run --rm -i \
+		--userns=keep-id \
+		-v "$DBDIR:/data:Z" \
+		-v "$KEY:/key.json:ro,Z" \
+		-e PANDIVE_DB="/data/$DBNAME" \
+		-e PANDIVE_GDRIVE_KEY=/key.json \
+		-e PANDIVE_GDRIVE_FOLDER \
+		-e PANDIVE_GDRIVE_FILE \
+		"$IMAGE" "$@"
+fi
+
+# all other commands only read the DB
+if [[ ! -f "$DB" ]]; then
+	echo "$PROG: database not found: $DB" >&2
+	echo "  run '$PROG pull' to download it, or set PANDIVE_DB" >&2
+	exit 1
+fi
+DB="$(readlink -f "$DB")"
+
+# -v ...:ro,Z  -> read-only bind + SELinux relabel (needed on Fedora/RHEL)
+# -i           -> keep stdin so piping (e.g. | jq) works
+exec podman run --rm -i \
+	--userns=keep-id \
+	-v "$DB:/data/PanDive.ddb:ro,Z" \
+	-e PANDIVE_DB=/data/PanDive.ddb \
+	"$IMAGE" "$@"

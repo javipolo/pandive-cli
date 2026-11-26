@@ -1,7 +1,7 @@
-IMAGE ?= divemate-cli
+IMAGE ?= pandive-cli
 TAG   ?= latest
 BINDIR ?= $(HOME)/.local/bin
-CONFDIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/divemate-cli
+CONFDIR ?= $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/pandive-cli
 
 .DEFAULT_GOAL := help
 
@@ -14,11 +14,12 @@ help: ## Show this help
 build: ## Build the container image with podman
 	podman build -t $(IMAGE):$(TAG) .
 
-install: build ## Build, then install the dmcli wrapper on PATH
-	install -D -m 0755 dmcli $(BINDIR)/dmcli
-	@echo "installed $(BINDIR)/dmcli (ensure $(BINDIR) is on your PATH)"
+install: build ## Build, then install the pandive-cli wrapper (+ pdive link) on PATH
+	install -D -m 0755 pandive-cli $(BINDIR)/pandive-cli
+	ln -sf pandive-cli $(BINDIR)/pdive
+	@echo "installed $(BINDIR)/pandive-cli and $(BINDIR)/pdive (ensure $(BINDIR) is on your PATH)"
 
-config: ## Install the example config to ~/.config/divemate-cli (won't overwrite)
+config: ## Install the example config to ~/.config/pandive-cli (won't overwrite)
 	@mkdir -p $(CONFDIR)
 	@if [ -f $(CONFDIR)/config ]; then \
 		echo "exists, not overwriting: $(CONFDIR)/config"; \
@@ -27,9 +28,9 @@ config: ## Install the example config to ~/.config/divemate-cli (won't overwrite
 		echo "wrote $(CONFDIR)/config — edit it with your paths"; \
 	fi
 
-completion: ## Regenerate completions/dmcli.bash from the CLI parser
-	python -m pandive.cli completion bash > completions/dmcli.bash
-	@echo "wrote completions/dmcli.bash"
+completion: ## Regenerate completions/pandive-cli.bash from the CLI parser
+	python -m pandive.cli completion bash > completions/pandive-cli.bash
+	@echo "wrote completions/pandive-cli.bash"
 
 lint: ## Lint the codebase with ruff (config in pyproject.toml)
 	ruff check .

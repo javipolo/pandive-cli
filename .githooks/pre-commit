@@ -8,8 +8,8 @@ repo="$(git rev-parse --show-toplevel)"
 
 # Regenerate the completion whenever the CLI parser changed, and stage it.
 if git diff --cached --name-only | grep -qE '^pandive/cli\.py$'; then
-    ( cd "$repo" && python -m pandive.cli completion bash > completions/dmcli.bash )
-    git add "$repo/completions/dmcli.bash"
+    ( cd "$repo" && python -m pandive.cli completion bash > completions/pandive-cli.bash )
+    git add "$repo/completions/pandive-cli.bash"
 fi
 
 # Lint and test the project (aborts the commit on any failure).

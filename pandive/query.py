@@ -233,7 +233,7 @@ def help_text() -> str:
         return ", ".join(out)
 
     return "\n".join([
-        "divemate query language",
+        "pandive query language",
         "",
         "A filter is: field OP value, combined with and / or / not and ( ).",
         "Adjacent terms imply 'and'. Trailing: sort FIELD [asc|desc], limit N.",
@@ -254,11 +254,11 @@ def help_text() -> str:
         "  (buddy, tanksize) match when any value does; water is salt/fresh.",
         "",
         "examples:",
-        "  dmcli list region~mallorca sort depth desc limit 10",
-        "  dmcli count 'depth>=30 and (night or watertemp<16)'",
-        "  dmcli list period=2025 tag=sidemount",
-        '  dmcli list \'place=="Tossa de Mar"\'      # exact, not substring',
-        "  dmcli group region 'country=spain and depth>20'",
+        "  pdive list region~mallorca sort depth desc limit 10",
+        "  pdive count 'depth>=30 and (night or watertemp<16)'",
+        "  pdive list period=2025 tag=sidemount",
+        '  pdive list \'place=="Tossa de Mar"\'      # exact, not substring',
+        "  pdive group region 'country=spain and depth>20'",
         "",
         "tip: quote anything with > < ( ) so the shell doesn't eat it.",
     ])
