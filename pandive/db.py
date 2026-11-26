@@ -86,6 +86,14 @@ DIVE_COLUMNS = [
 ]
 
 
+def is_blank_tank(t: dict[str, Any]) -> bool:
+    """A tank row that says nothing: no size, no pressures and no mix other
+    than air (unset O2 / 21 %, no helium). Computer imports write tanks with
+    only a mix (e.g. 32 % O2), so those are not blank: they carry the gas."""
+    return (not t.get("Tanksize") and not t.get("PresS") and not t.get("PresE")
+            and (t.get("O2") or 21) == 21 and not t.get("He"))
+
+
 class LogBook:
     """Read-only handle to a PanDive / DiveMate logbook database."""
 
@@ -548,16 +556,20 @@ class LogBook:
 
     def dive_tanks(self) -> dict[int, list[dict[str, Any]]]:
         """Map Logbook.ID -> the dive's tanks (Tanksize, O2, He, PresS, PresE,
-        Name) in display order. Tanks with no size and no pressures are empty
-        placeholders and are left out. Cached."""
+        Name) in display order. A blank tank (see `is_blank_tank`) beside tanks
+        that do carry data is a leftover placeholder and is left out; a dive's
+        only tank is kept even when blank, since it may hold the mix. Cached."""
         if self._dive_tanks is None:
-            out: dict[int, list[dict[str, Any]]] = {}
+            by_dive: dict[int, list[dict[str, Any]]] = {}
             sql = ("SELECT LogID, Tanksize, O2, He, PresS, PresE, Name FROM Tank "
-                   "WHERE COALESCE(Tanksize, 0) > 0 OR COALESCE(PresS, 0) > 0 "
-                   "OR COALESCE(PresE, 0) > 0 ORDER BY LogID, SortOrd, ID")
+                   "ORDER BY LogID, SortOrd, ID")
             for r in self.conn.execute(sql):
                 t = dict(r)
-                out.setdefault(t.pop("LogID"), []).append(t)
+                by_dive.setdefault(t.pop("LogID"), []).append(t)
+            out: dict[int, list[dict[str, Any]]] = {}
+            for log_id, tanks in by_dive.items():
+                kept = [t for t in tanks if not is_blank_tank(t)]
+                out[log_id] = kept or tanks[:1]
             self._dive_tanks = out
         return self._dive_tanks
 

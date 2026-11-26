@@ -230,8 +230,10 @@ tank on the dive (stage and deco bottles included), so `gas=EAN32` finds dives
 where any tank carried EAN32 and `endbar<50` dives where any tank surfaced under
 50 bar. `gas` names the mix the usual way: `Air`, `EAN32`, `O2`, `Tx21/35` (an
 unset O₂ counts as air). Pressures that were not recorded (0) are left out.
-Sorting by a multi-valued field uses its smallest value. Tank rows with no size
-and no pressures are empty placeholders and are ignored.
+Sorting by a multi-valued field uses its smallest value. A blank tank row (no
+size, no pressures, no mix other than air) next to tanks that do carry data is a
+leftover placeholder and is ignored. Tanks that only record a mix — what dive
+computer imports write — are kept, since they hold the dive's gas.
 
 `gasleft` and `gasused` are single numbers in **litres**, summed over the dive's
 tanks: `gasleft` is end pressure × size (the gas you surfaced with), `gasused`

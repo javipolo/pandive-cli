@@ -50,7 +50,8 @@ Package `pandive/` (all `.py` relevant):
   SQLite DB) with `dives`, `dive_full`, `dive_profile`, `count`, `stats`,
   `group_count`, `group_buddies`, `dives_per_year`, `tags`, `boundary_number`,
   `divers`, `tank_sizes`, cached helpers `buddy_names` / `dive_tags` /
-  `dive_tanks` (per-dive tank rows, empty placeholders dropped) / `sac` /
+  `dive_tanks` (per-dive tank rows; redundant blanks per `is_blank_tank`
+  dropped) / `sac` /
   `owner_id`. `@dataclass DiveFilter` (structured filter). Module consts:
   `DIVE_COLUMNS`, `_GROUPABLE`, `TEMP_BIN_C`, `EMPTY_SENTINEL`, night-window
   consts. `_group_expr` maps a group key (incl. virtual year/month/week/
