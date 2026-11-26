@@ -148,10 +148,16 @@ def _year(rec: dict) -> int | None:
 
 
 def _buddies(rec: dict) -> list[str]:
+    # resolved names (Logbook.BuddyIDs) first, then any name from the legacy
+    # free-text Buddy column not already there; DiveMate often fills that
+    # column with a comma-joined copy of the same names.
     out = list(rec.get("buddies") or [])
-    b = rec.get("Buddy")
-    if b:
-        out.append(b)
+    seen = {n.strip().lower() for n in out}
+    for name in (rec.get("Buddy") or "").split(","):
+        name = name.strip()
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            out.append(name)
     return out
 
 
