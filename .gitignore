@@ -12,3 +12,6 @@ venv/
 .idea/
 *.swp
 .DS_Store
+
+# Claude Code local state (memories, etc.)
+.claude/projects/
