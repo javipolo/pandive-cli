@@ -739,6 +739,10 @@ def _stats_lines(s: dict) -> list[tuple[str, str]]:
 
 
 def cmd_group(db: LogBook, a: argparse.Namespace) -> None:
+    if a.agg:
+        return _group_agg(db, a)
+    if a.sort == "agg":
+        sys.exit("error: --sort agg needs --agg FUNC(FIELD)")
     rows = db.group_count(a.by, _filter_from_args(a), limit=a.limit, order=a.sort,
                           predicate=_predicate_from_args(a), bin=a.bin)
     if a.json:
@@ -761,6 +765,35 @@ def cmd_group(db: LogBook, a: argparse.Namespace) -> None:
     ng = len(rows)
     name = field if ng != 1 else a.by.lower()
     print(f"\n{total} dive{'s' if total != 1 else ''} in {ng} {name}")
+
+
+def _group_agg(db: LogBook, a: argparse.Namespace) -> None:
+    try:
+        label, fold, value = query.group_aggregate(a.agg)
+    except ValueError as e:
+        sys.exit(f"error: --agg: {e}")
+    rows = db.group_aggregate(a.by, value, fold, _filter_from_args(a), limit=a.limit,
+                              order=a.sort, predicate=_predicate_from_args(a), bin=a.bin)
+    if a.json:
+        print(json.dumps([{"value": r["value"], "dives": r["dives"], label: r["agg"]}
+                          for r in rows], ensure_ascii=False, indent=2))
+        return
+    key = a.by.strip().lower()
+    field = "groups" if key in ("weekend", "weekday", "night", "day",
+                                "watertemp", "temp", "temperature", "temperatura") \
+        else _plural(key)
+    scope = f"Top {a.limit} {field}" if a.limit else field.capitalize()
+    _header(f"{scope} by {label} — {_describe_filters(a)}")
+    table = [{"value": r["value"], "dives": r["dives"],
+              label: round(r["agg"], 1) if isinstance(r["agg"], float) else r["agg"]}
+             for r in rows]
+    cols = ["value", "dives", label]
+    if a.sort != "value":
+        table = [{"#": i, **r} for i, r in enumerate(table, 1)]
+        cols = ["#", *cols]
+    _print_table(table, cols)
+    ng = len(rows)
+    print(f"\n{ng} {field if ng != 1 else key}")
 
 
 def cmd_years(db: LogBook, a: argparse.Namespace) -> None:
@@ -930,8 +963,12 @@ def build_parser() -> argparse.ArgumentParser:
                     "Computer, Divesuit, Water, Tanksize, Boat, Rating, ... or year / "
                     "month / week / weekend / night / watertemp")
     pg.add_argument("--limit", type=int, help="show only the top N groups")
-    pg.add_argument("--sort", choices=("count", "value"), default="count",
-                    help="order by dive count (default) or by the group value")
+    pg.add_argument("--agg", metavar="FUNC(FIELD)",
+                    help="also fold a per-dive query field over each group: "
+                    "avg/sum/min/max/count, e.g. avg(gasleft) or max(sum(endbar))")
+    pg.add_argument("--sort", choices=("count", "value", "agg"), default="count",
+                    help="order by dive count (default), by the group value, or by "
+                    "the --agg result (largest first)")
     pg.add_argument("--bin", type=int, default=2,
                     help="band width in °C for 'watertemp' grouping (default 2)")
     _add_filter_args(pg)

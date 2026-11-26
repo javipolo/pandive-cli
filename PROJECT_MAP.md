@@ -48,7 +48,8 @@ Package `pandive/` (all `.py` relevant):
 - `__init__.py` — package marker / library docstring. No logic.
 - `db.py` — **data-access layer, no printing.** `class LogBook` (open/query the
   SQLite DB) with `dives`, `dive_full`, `dive_profile`, `count`, `stats`,
-  `group_count`, `group_buddies`, `dives_per_year`, `tags`, `boundary_number`,
+  `group_count`, `group_buddies`, `group_aggregate` (group + fold a per-dive
+  value, for `group --agg`), `dives_per_year`, `tags`, `boundary_number`,
   `divers`, `tank_sizes`, cached helpers `buddy_names` / `dive_tags` /
   `dive_tanks` (per-dive tank rows; redundant blanks per `is_blank_tank`
   dropped) / `sac` /
@@ -67,7 +68,8 @@ Package `pandive/` (all `.py` relevant):
   `_buddies`, `_water`, `_is_night`, per-tank `_gases`/`_o2s`/`_tank_values`…),
   `gas_name()` (Air/EAN32/O2/Tx21/35), aggregates `sum/min/max/avg/count(field)`
   over multi-valued fields resolved as virtual NUMBER fields by `_resolve`
-  (`_AGG_FUNCS`, `is_aggregate`, `resolve_field`), `parse()`, `predicate()`, `sort_key()`,
+  (`_AGG_FUNCS`, `is_aggregate`, `resolve_field`), `group_aggregate()` (parses
+  `group --agg` specs such as `avg(gasleft)`), `parse()`, `predicate()`, `sort_key()`,
   typed comparison (`_cmp_text/number/date/bool`), `help_text()`.
 - `dates.py` — **pure date/period helpers**, no DB. `parse_date` (ISO + ES
   `dd-mm-yyyy`), `format_date_es`, `parse_period` ("this month", "2024",

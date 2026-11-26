@@ -304,6 +304,34 @@ def _aggregate(func: str, inner: str) -> FieldSpec:
     return FieldSpec(f"{func.lower()}({base.key})", NUMBER, get)
 
 
+_GROUP_AGG_RE = re.compile(r"^(\w+)\(\s*(.+?)\s*\)$")
+
+
+def group_aggregate(text: str) -> tuple[str, Callable[[list], Any], Callable[[dict], Any]]:
+    """Parse a `group --agg` spec such as avg(gasleft) or max(sum(endbar)).
+
+    Unlike the in-query aggregates (which fold one dive's tanks), this folds a
+    per-dive value across the dives of a group, so the field must give one value
+    per dive: a single-valued field or an in-query aggregate. Returns
+    (label, fold over the group's non-null values, per-dive getter).
+    """
+    m = _GROUP_AGG_RE.match(text.strip())
+    if not m:
+        raise ValueError(f"bad aggregate {text!r}: use func(field), e.g. avg(gasleft)")
+    func = m.group(1).lower()
+    fold = _AGG_FUNCS.get(func)
+    if fold is None:
+        raise ValueError(f"unknown function {m.group(1)!r}. Functions: "
+                         + ", ".join(_AGG_FUNCS))
+    spec = _resolve(m.group(2))
+    if spec.multi:
+        raise ValueError(f"{spec.key!r} has several values per dive; fold it first, "
+                         f"e.g. {func}(sum({spec.key}))")
+    if func != "count" and spec.kind != NUMBER:
+        raise ValueError(f"{func}() needs a number field; {spec.key!r} is {spec.kind}")
+    return f"{func}({spec.key})", fold, spec.get
+
+
 def is_aggregate(name: str) -> bool:
     """Whether `name` looks like an aggregate call such as sum(endbar)."""
     return bool(_AGG_RE.match(name.strip()))

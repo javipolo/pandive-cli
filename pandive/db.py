@@ -660,6 +660,53 @@ class LogBook:
             sql += f" LIMIT {int(limit)}"
         return [dict(r) for r in self.conn.execute(sql, params)]
 
+    def group_aggregate(self, column: str, value: Callable[[dict[str, Any]], Any],
+                        fold: Callable[[list], Any], f: DiveFilter | None = None,
+                        limit: int | None = None, order: str = "agg",
+                        predicate: Callable[[dict[str, Any]], bool] | None = None,
+                        bin: int = TEMP_BIN_C
+                        ) -> list[dict[str, Any]]:
+        """Group dives like `group_count`, and also fold a per-dive value over
+        each group's dives: rows are {value, dives, agg}.
+
+        `value` reads one number from an enriched dive record (None = no data:
+        left out of the fold, still counted in `dives`); `fold` turns the list of
+        values into one (avg, sum...). `order`: 'agg' (largest first, groups
+        with no data last), 'count' or 'value'.
+        """
+        f = f or DiveFilter()
+        recs = {r["ID"]: r for r in self.dives(f, predicate=predicate, enrich=True)}
+        groups: dict[Any, list[int]] = {}
+        if column.strip().lower() in ("buddy", "buddies"):
+            # a dive with two buddies belongs to both groups (as in group_buddies)
+            names = self.buddy_names()
+            for did, r in recs.items():
+                for bid in self._parse_ids(r.get("BuddyIDs")):
+                    groups.setdefault(names.get(bid, f"#{bid}"), []).append(did)
+        else:
+            expr = self._group_expr(column, bin)
+            where, params, needs_tank, needs_place = self._where(f)
+            join = self._joins(needs_tank, needs_place or "P." in expr)
+            sql = f"SELECT DISTINCT L.ID AS id, {expr} AS value FROM Logbook L{join}{where}"
+            for r in self.conn.execute(sql, params):
+                if r["id"] in recs:   # recs already honours the --query predicate
+                    groups.setdefault(r["value"], []).append(r["id"])
+        rows = []
+        for g, ids in groups.items():
+            vals = [v for v in (value(recs[i]) for i in ids) if v is not None]
+            rows.append({"value": g, "dives": len(ids), "agg": fold(vals)})
+
+        def by_value(d: dict[str, Any]) -> tuple:
+            v = d["value"]
+            return (v is None, v.lower() if isinstance(v, str) else v)
+
+        rows.sort(key=by_value)   # stable base order for ties
+        if order == "agg":
+            rows.sort(key=lambda d: (d["agg"] is None, -(d["agg"] or 0)))
+        elif order == "count":
+            rows.sort(key=lambda d: -d["dives"])
+        return rows[:limit] if limit else rows
+
     def group_buddies(self, f: DiveFilter | None = None, limit: int | None = None,
                       order: str = "count",
                       predicate: Callable[[dict[str, Any]], bool] | None = None
