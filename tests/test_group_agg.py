@@ -46,3 +46,32 @@ def test_group_aggregate_buddies_sorted_by_agg():
     ]
     assert [r["value"] for r in db.group_aggregate(
         "buddy", lambda r: r["v"], fold, order="value", limit=2)] == ["Ana", "Bea"]
+
+
+def test_group_aggregate_direction():
+    recs = [{"ID": 1, "BuddyIDs": "1", "v": 10},
+            {"ID": 2, "BuddyIDs": "2", "v": 30},
+            {"ID": 3, "BuddyIDs": "3", "v": None}]
+    db = _fake_db(recs, {1: "Ana", 2: "Bea", 3: "Cris"})
+    _, fold, _ = query.group_aggregate("avg(sac)")
+    order = lambda **kw: [r["value"] for r in  # noqa: E731
+                          db.group_aggregate("buddy", lambda r: r["v"], fold, **kw)]
+    assert order() == ["Bea", "Ana", "Cris"]
+    assert order(desc=False) == ["Ana", "Bea", "Cris"]   # no data stays last
+    assert order(order="value", desc=True) == ["Cris", "Bea", "Ana"]
+
+
+def test_group_buddies_direction():
+    db = LogBook.__new__(LogBook)
+    db._buddies = {1: "Ana", 2: "Bea"}
+    db._agg_where = lambda f, p: ("", [], False, False)
+    db._joins = lambda t, p: ""
+
+    class Conn:
+        def execute(self, sql, params):
+            return [{"BuddyIDs": "1,2"}, {"BuddyIDs": "1"}]
+    db.conn = Conn()
+    names = lambda **kw: [r["value"] for r in db.group_buddies(**kw)]  # noqa: E731
+    assert names() == ["Ana", "Bea"]
+    assert names(desc=False) == ["Bea", "Ana"]
+    assert names(order="value", desc=True) == ["Bea", "Ana"]

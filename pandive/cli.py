@@ -738,12 +738,24 @@ def _stats_lines(s: dict) -> list[tuple[str, str]]:
     return lines
 
 
+def _group_scope(a: argparse.Namespace, field: str) -> str:
+    """Header lead for `group`: 'Top 5 places', 'Bottom 5 places' when a ranked
+    list is ascending, 'First 5 places' when sorted by the group value."""
+    if not a.limit:
+        return field.capitalize()
+    if a.sort == "value":
+        return f"First {a.limit} {field}"
+    lead = "Bottom" if a.desc is False else "Top"
+    return f"{lead} {a.limit} {field}"
+
+
 def cmd_group(db: LogBook, a: argparse.Namespace) -> None:
     if a.agg:
         return _group_agg(db, a)
     if a.sort == "agg":
         sys.exit("error: --sort agg needs --agg FUNC(FIELD)")
     rows = db.group_count(a.by, _filter_from_args(a), limit=a.limit, order=a.sort,
+                          desc=a.desc,
                           predicate=_predicate_from_args(a), bin=a.bin)
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
@@ -753,7 +765,7 @@ def cmd_group(db: LogBook, a: argparse.Namespace) -> None:
     field = "groups" if key in ("weekend", "weekday", "night", "day",
                                 "watertemp", "temp", "temperature", "temperatura") \
         else _plural(key)
-    scope = f"Top {a.limit} {field}" if a.limit else field.capitalize()
+    scope = _group_scope(a, field)
     _header(f"{scope} by number of dives — {_describe_filters(a)}")
     if a.sort == "count":
         # ranked -> number the list
@@ -773,7 +785,8 @@ def _group_agg(db: LogBook, a: argparse.Namespace) -> None:
     except ValueError as e:
         sys.exit(f"error: --agg: {e}")
     rows = db.group_aggregate(a.by, value, fold, _filter_from_args(a), limit=a.limit,
-                              order=a.sort, predicate=_predicate_from_args(a), bin=a.bin)
+                              order=a.sort, predicate=_predicate_from_args(a), bin=a.bin,
+                              desc=a.desc)
     if a.json:
         print(json.dumps([{"value": r["value"], "dives": r["dives"], label: r["agg"]}
                           for r in rows], ensure_ascii=False, indent=2))
@@ -782,7 +795,7 @@ def _group_agg(db: LogBook, a: argparse.Namespace) -> None:
     field = "groups" if key in ("weekend", "weekday", "night", "day",
                                 "watertemp", "temp", "temperature", "temperatura") \
         else _plural(key)
-    scope = f"Top {a.limit} {field}" if a.limit else field.capitalize()
+    scope = _group_scope(a, field)
     _header(f"{scope} by {label} — {_describe_filters(a)}")
     table = [{"value": r["value"], "dives": r["dives"],
               label: round(r["agg"], 1) if isinstance(r["agg"], float) else r["agg"]}
@@ -969,6 +982,11 @@ def build_parser() -> argparse.ArgumentParser:
     pg.add_argument("--sort", choices=("count", "value", "agg"), default="count",
                     help="order by dive count (default), by the group value, or by "
                     "the --agg result (largest first)")
+    pdir = pg.add_mutually_exclusive_group()
+    pdir.add_argument("--asc", dest="desc", action="store_false", default=None,
+                      help="sort ascending (default for --sort value)")
+    pdir.add_argument("--desc", dest="desc", action="store_true",
+                      help="sort descending (default for --sort count / agg)")
     pg.add_argument("--bin", type=int, default=2,
                     help="band width in °C for 'watertemp' grouping (default 2)")
     _add_filter_args(pg)

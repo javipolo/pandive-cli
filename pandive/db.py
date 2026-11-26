@@ -634,23 +634,31 @@ class LogBook:
     def group_count(self, column: str, f: DiveFilter | None = None,
                     limit: int | None = None, order: str = "count",
                     predicate: Callable[[dict[str, Any]], bool] | None = None,
-                    bin: int = TEMP_BIN_C
+                    bin: int = TEMP_BIN_C, desc: bool | None = None
                     ) -> list[dict[str, Any]]:
         """Count dives grouped by a field, ranked.
 
         `column` is case-insensitive and may be any field in GROUPABLE, or the
         virtual 'year' / 'month' (derived from the dive date).
         `order`: 'count' (default, most dives first) or 'value' (by group value).
+        `desc`: direction; None = the order's default (count descending,
+        value ascending).
         `bin`: band width (°C) when grouping by 'watertemp'.
         """
         if column.strip().lower() in ("buddy", "buddies"):
-            return self.group_buddies(f, limit=limit, order=order, predicate=predicate)
+            return self.group_buddies(f, limit=limit, order=order, predicate=predicate,
+                                      desc=desc)
         expr = self._group_expr(column, bin)
         f = f or DiveFilter()
         where, params, needs_tank, needs_place = self._agg_where(f, predicate)
         # grouping by region (P.Region) also needs the Place join
         join = self._joins(needs_tank, needs_place or "P." in expr)
-        order_by = "dives DESC" if order == "count" else "value ASC"
+        if desc is None:
+            desc = order == "count"
+        direction = "DESC" if desc else "ASC"
+        # ties: always by group value, A-Z
+        order_by = (f"dives {direction}, value ASC" if order == "count"
+                    else f"value {direction} NULLS LAST")
         sql = (
             f"SELECT {expr} AS value, COUNT(DISTINCT L.ID) AS dives "
             f"FROM Logbook L{join}{where} "
@@ -664,15 +672,16 @@ class LogBook:
                         fold: Callable[[list], Any], f: DiveFilter | None = None,
                         limit: int | None = None, order: str = "agg",
                         predicate: Callable[[dict[str, Any]], bool] | None = None,
-                        bin: int = TEMP_BIN_C
+                        bin: int = TEMP_BIN_C, desc: bool | None = None
                         ) -> list[dict[str, Any]]:
         """Group dives like `group_count`, and also fold a per-dive value over
         each group's dives: rows are {value, dives, agg}.
 
         `value` reads one number from an enriched dive record (None = no data:
         left out of the fold, still counted in `dives`); `fold` turns the list of
-        values into one (avg, sum...). `order`: 'agg' (largest first, groups
-        with no data last), 'count' or 'value'.
+        values into one (avg, sum...). `order`: 'agg', 'count' or 'value';
+        `desc`: direction, None = the order's default (agg and count descending,
+        value ascending). Groups with no data always sort last by 'agg'.
         """
         f = f or DiveFilter()
         recs = {r["ID"]: r for r in self.dives(f, predicate=predicate, enrich=True)}
@@ -700,16 +709,24 @@ class LogBook:
             v = d["value"]
             return (v is None, v.lower() if isinstance(v, str) else v)
 
-        rows.sort(key=by_value)   # stable base order for ties
-        if order == "agg":
-            rows.sort(key=lambda d: (d["agg"] is None, -(d["agg"] or 0)))
-        elif order == "count":
-            rows.sort(key=lambda d: -d["dives"])
+        if desc is None:
+            desc = order != "value"
+        if order == "value":
+            rows.sort(key=by_value, reverse=desc)
+            rows.sort(key=lambda d: d["value"] is None)   # no value: always last
+        else:
+            rows.sort(key=by_value)   # stable base order for ties: value A-Z
+            if order == "agg":
+                sign = -1 if desc else 1
+                rows.sort(key=lambda d: (d["agg"] is None, sign * (d["agg"] or 0)))
+            else:
+                rows.sort(key=lambda d: d["dives"], reverse=desc)
         return rows[:limit] if limit else rows
 
     def group_buddies(self, f: DiveFilter | None = None, limit: int | None = None,
                       order: str = "count",
-                      predicate: Callable[[dict[str, Any]], bool] | None = None
+                      predicate: Callable[[dict[str, Any]], bool] | None = None,
+                      desc: bool | None = None
                       ) -> list[dict[str, Any]]:
         """Count dives per buddy, expanding Logbook.BuddyIDs. A dive with two
         buddies counts once for each, so totals can exceed the dive count."""
@@ -724,10 +741,11 @@ class LogBook:
                 counts[bid] = counts.get(bid, 0) + 1
         rows = [{"value": names.get(bid, f"#{bid}"), "dives": n}
                 for bid, n in counts.items()]
-        if order == "value":
-            rows.sort(key=lambda d: d["value"].lower())
-        else:
-            rows.sort(key=lambda d: (-d["dives"], d["value"].lower()))
+        if desc is None:
+            desc = order == "count"
+        rows.sort(key=lambda d: d["value"].lower(), reverse=order == "value" and desc)
+        if order == "count":
+            rows.sort(key=lambda d: d["dives"], reverse=desc)
         return rows[:limit] if limit else rows
 
     @staticmethod
