@@ -64,7 +64,9 @@ Package `pandive/` (all `.py` relevant):
   AST nodes (`And/Or/Not/Compare/Flag/Query`), `FieldSpec` registry `_SPECS` +
   `_ALIASES`, field getters (`_tags` merges comment `#tags` + `db_tags`,
   `_buddies`, `_water`, `_is_night`, per-tank `_gases`/`_o2s`/`_tank_values`…),
-  `gas_name()` (Air/EAN32/O2/Tx21/35), `parse()`, `predicate()`, `sort_key()`,
+  `gas_name()` (Air/EAN32/O2/Tx21/35), aggregates `sum/min/max/avg/count(field)`
+  over multi-valued fields resolved as virtual NUMBER fields by `_resolve`
+  (`_AGG_FUNCS`, `is_aggregate`, `resolve_field`), `parse()`, `predicate()`, `sort_key()`,
   typed comparison (`_cmp_text/number/date/bool`), `help_text()`.
 - `dates.py` — **pure date/period helpers**, no DB. `parse_date` (ISO + ES
   `dd-mm-yyyy`), `format_date_es`, `parse_period` ("this month", "2024",

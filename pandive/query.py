@@ -266,7 +266,52 @@ for _alias, _target in _ALIASES.items():
     FIELDS[_alias] = FIELDS[_target]
 
 
+# aggregates fold a multi-valued field into one number: sum(endbar), count(gas)
+_AGG_FUNCS: dict[str, Callable[[list], Any]] = {
+    "sum": lambda vs: sum(vs) if vs else None,
+    "min": lambda vs: min(vs) if vs else None,
+    "max": lambda vs: max(vs) if vs else None,
+    "avg": lambda vs: sum(vs) / len(vs) if vs else None,
+    "count": len,
+}
+_AGG_RE = re.compile(r"^(\w+)\(\s*(\w+)\s*\)$")
+_CALL_RE = re.compile(r"(?<!\w)([a-zA-Z_]\w*)\(\s*\w+\s*\)")
+
+
+def _aggregate(func: str, inner: str) -> FieldSpec:
+    fold = _AGG_FUNCS.get(func.lower())
+    if fold is None:
+        raise ValueError(f"unknown function {func!r}. Functions: "
+                         + ", ".join(_AGG_FUNCS))
+    base = _resolve(inner)
+    if not base.multi:
+        multi = sorted(s.key for s in _SPECS if s.multi)
+        raise ValueError(f"{func}() needs a multi-valued field, not {inner!r}. "
+                         f"Multi-valued: {', '.join(multi)}")
+    if func.lower() != "count" and base.kind != NUMBER:
+        raise ValueError(f"{func}() needs a number field; {inner!r} is {base.kind} "
+                         f"(count() works on any multi-valued field)")
+
+    def get(rec: dict) -> Any:
+        return fold([v for v in (base.get(rec) or []) if v is not None])
+
+    return FieldSpec(f"{func.lower()}({base.key})", NUMBER, get)
+
+
+def is_aggregate(name: str) -> bool:
+    """Whether `name` looks like an aggregate call such as sum(endbar)."""
+    return bool(_AGG_RE.match(name.strip()))
+
+
+def resolve_field(name: str) -> FieldSpec:
+    """The FieldSpec for a field name, alias or aggregate (ValueError if none)."""
+    return _resolve(name)
+
+
 def _resolve(name: str) -> FieldSpec:
+    m = _AGG_RE.match(name.strip())
+    if m:
+        return _aggregate(m.group(1), m.group(2))
     spec = FIELDS.get(name.lower())
     if spec is None:
         allowed = ", ".join(sorted({s.key for s in _SPECS}))
@@ -313,12 +358,19 @@ def help_text() -> str:
         "  Air, EAN32, O2, Tx21/35. gasleft / gasused are litres summed over the",
         "  tanks (pressure x size), so tanks of different sizes compare fairly.",
         "",
+        "aggregates fold a multi-valued field into one number, usable to filter,",
+        "  sort and as a list column: sum( ) min( ) max( ) avg( ) on number",
+        "  fields, count( ) on any — e.g. sum(endbar), max(o2), count(buddy).",
+        "  Quote the query so the shell leaves the parentheses alone.",
+        "",
         "examples:",
         "  pdive list region~mallorca sort depth desc limit 10",
         "  pdive count 'depth>=30 and (night or watertemp<16)'",
         "  pdive list period=2025 tag=sidemount",
         "  pdive list gas=EAN32 endbar<50 --columns number,place,gas,endbar",
         "  pdive list buddy=ana sort gasleft desc limit 10",
+        "  pdive list 'buddy=ana sort sum(endbar) desc' --columns place,endbar",
+        "  pdive list 'count(gas)>1' --columns number,place,tanks",
         '  pdive list \'place=="Tossa de Mar"\'      # exact, not substring',
         "  pdive group region 'country=spain and depth>20'",
         "",
@@ -360,7 +412,8 @@ LIMIT.3: "limit"i
 SORTDIR.3: "asc"i | "desc"i
 OP.2: "!==" | "==" | ">=" | "<=" | "!=" | "!~" | "=" | "~" | ">" | "<"
 INT: /[0-9]+/
-FIELD: /[a-zA-Z_][a-zA-Z0-9_]*/
+FIELD: /(sum|min|max|avg|count)\([a-zA-Z_][a-zA-Z0-9_]*\)/i
+     | /[a-zA-Z_][a-zA-Z0-9_]*/
 STRING: /"[^"]*"/ | /'[^']*'/
 RAW: /[^\s()=~<>!'"]+/
 
@@ -483,6 +536,12 @@ def parse(text: str) -> Query:
     text = (text or "").strip()
     if not text:
         raise ValueError("empty query")
+    unquoted = re.sub(r'"[^"]*"|\'[^\']*\'', '""', text)
+    for m in _CALL_RE.finditer(unquoted):       # clearer than a parse error
+        name = m.group(1).lower()
+        if name not in _AGG_FUNCS and name not in ("not", "and", "or"):
+            raise ValueError(f"unknown function {m.group(1)!r}. Functions: "
+                             + ", ".join(_AGG_FUNCS))
     try:
         q = _PARSER.parse(text)
     except LarkError as e:

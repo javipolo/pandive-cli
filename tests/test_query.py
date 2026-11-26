@@ -366,3 +366,44 @@ def test_gasleft_skips_tanks_without_data():
     assert q.FIELDS["gasleft"].get(rec) == 1050
     assert q.FIELDS["gasused"].get(rec) == 1950
     assert q.FIELDS["gasleft"].get(REC) is None     # no tanks at all
+
+
+# --- aggregates ---------------------------------------------------------------
+
+@pytest.mark.parametrize("expr,expected", [
+    ("sum(endbar)=225", True), ("sum(endbar)>300", False),
+    ("max(o2)=100", True), ("min(o2)=27", True), ("avg(endbar)=112.5", True),
+    ("count(gas)=2", True), ("count(buddy)=1", True), ("SUM(endbar)>200", True),
+])
+def test_aggregate_filters(expr, expected):
+    assert ev(expr, TWO_TANKS) is expected
+
+
+def test_aggregate_sort_and_directive():
+    query = q.parse("count(gas)>1 sort sum(endbar) asc")
+    assert query.sort == "sum(endbar)" and query.desc is False
+    assert q.sort_key("sum(endbar)")(TWO_TANKS) == 225
+
+
+def test_aggregate_empty_values():
+    assert q.resolve_field("sum(endbar)").get(REC) is None
+    assert q.resolve_field("count(gas)").get(REC) == 0
+
+
+def test_not_with_parens_is_not_a_function():
+    assert ev("not(night)") is False
+
+
+@pytest.mark.parametrize("expr,msg", [
+    ("sum(depth)>1", "multi-valued"),
+    ("sum(gas)>1", "number field"),
+    ("foo(endbar)>1", "unknown function"),
+    ("sum(nope)>1", "unknown query field"),
+])
+def test_aggregate_errors(expr, msg):
+    with pytest.raises(ValueError, match=msg):
+        q.parse(expr)
+
+
+def test_parens_inside_quoted_values_are_not_calls():
+    assert ev('place="toro(boya)"') is False

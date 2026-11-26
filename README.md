@@ -238,6 +238,24 @@ tanks: `gasleft` is end pressure × size (the gas you surfaced with), `gasused`
 is (start − end) × size, the same figure SAC is built from. Adding up bars of
 tanks of different sizes means nothing physically; litres compare fairly, so
 `sort gasleft desc` ranks dives by the reserve you really came up with.
+
+**Aggregates** fold a multi-valued field into one number, so you choose how a
+dive with several tanks (or buddies) counts: `sum( )`, `min( )`, `max( )`,
+`avg( )` on number fields and `count( )` on any multi-valued one. They work
+wherever a field does — to filter, to `sort`, and as `list` columns:
+
+```sh
+pdive list 'buddy=ana sort sum(endbar) desc' --columns place,buddy,gas,endbar
+pdive list 'count(gas)>1' --columns number,place,tanks,'sum(endbar)'  # multi-tank dives
+pdive list 'max(o2)>=50'                                 # carried a rich deco gas
+pdive list 'count(buddy)>=3'                             # dives with 3+ buddies
+```
+
+Quote the query (and the column list) so the shell leaves the parentheses
+alone. `sum(endbar)` is literally the bars added up, which is meaningful for
+twin tanks of the same size; to compare reserves across sizes use `gasleft`.
+An aggregate over no values is missing (it sorts last), except `count`, which
+is 0.
 Matching is done in Python over the selected dives (the dataset is one
 logbook), so the query is powerful without a SQL round-trip; unknown fields,
 bad operators and syntax errors are reported clearly.
@@ -288,7 +306,8 @@ pdive list buddy=ana sort gasleft desc --columns place,buddy,tanks,gasleft
 
 Tank columns show one value per tank: `gas` (`EAN30 + EAN32`), `o2`, `he`,
 `startbar`, `endbar` (`100 / 25`), and `tanks`, a one-line summary of each tank
-(`24L EAN30 200→100 + 11L EAN32 200→25`); `gasleft` / `gasused` show litres.
+(`24L EAN30 200→100 + 11L EAN32 200→25`); `gasleft` / `gasused` show litres. Any aggregate is a column too:
+`--columns 'place,sum(endbar),max(o2)'`.
 
 ### `info`
 

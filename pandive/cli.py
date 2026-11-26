@@ -316,11 +316,30 @@ DEFAULT_LIST_COLUMNS = ["number", "date", "entrytime", "place", "depth",
                         "divetime", "tanksize", "watertemp", "sac"]
 
 
+def _aggregate_column(token: str) -> tuple[str, object] | None:
+    """A `sum(endbar)`-style column: the query aggregate, rounded for display."""
+    if not query.is_aggregate(token):
+        return None
+    spec = query.resolve_field(token)          # raises ValueError if invalid
+
+    def get(r: dict):
+        v = spec.get(r)
+        return round(v, 1) if isinstance(v, float) else v
+
+    return spec.key, get
+
+
+def _uses_tanks_or_buddies(token: str) -> bool:
+    t = token.strip().lower()
+    return t in _ENRICH_COLUMNS or query.is_aggregate(t)
+
+
 def _resolve_column(token: str) -> tuple[str, object]:
-    col = _LIST_COLUMNS.get(token.strip().lower())
+    col = _LIST_COLUMNS.get(token.strip().lower()) or _aggregate_column(token)
     if col is None:
         allowed = ", ".join(sorted(_LIST_COLUMNS))
-        raise ValueError(f"unknown column {token!r}. Columns: {allowed}")
+        raise ValueError(f"unknown column {token!r}. Columns: {allowed}, "
+                         f"or an aggregate such as sum(endbar)")
     return col
 
 
@@ -386,8 +405,7 @@ def cmd_list(db: LogBook, a: argparse.Namespace) -> None:
         print(f"error: {e}", file=sys.stderr)
         raise SystemExit(2) from None
     # buddy/tag columns live in helper keys the query strips unless we ask to keep
-    need_enrich = (not a.json) and any(t.strip().lower() in _ENRICH_COLUMNS
-                                       for t in tokens)
+    need_enrich = (not a.json) and any(_uses_tanks_or_buddies(t) for t in tokens)
     rows = db.dives(f, predicate=pred, enrich=need_enrich)
     # sort: query `sort FIELD [asc|desc]`, default newest-first by date
     sort_field = q.sort if (q and q.sort) else "date"
