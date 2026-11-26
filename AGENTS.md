@@ -14,6 +14,8 @@ argparse frontend; `dates.py` holds pure date/period helpers; `env.py` reads the
   starting the next.
 - **Always commit after making changes.** When a change is done, commit it
   without waiting to be asked; never leave work uncommitted. Push only when asked.
+- **No `Co-Authored-By` trailers.** Never add `Co-Authored-By:` lines (or any
+  other AI attribution) to commit messages.
 - `completions/pandive-cli.bash` is generated from the CLI parser. `make hooks`
   installs a pre-commit hook that regenerates it when `pandive/cli.py` changes;
   otherwise run `make completion` after CLI changes.
