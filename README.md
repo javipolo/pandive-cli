@@ -517,6 +517,8 @@ dmcli stats period="this year"
 
 Flags override the env vars: `--key`, `--folder`, `--name`, `--out`. The default
 remote file name is `DiveMate.ddb` (change with `--name`/`DIVEMATE_GDRIVE_FILE`).
+The app uploads the log gzip-compressed, so `pull` first looks for `<name>.gz`
+and decompresses it, falling back to the plain `<name>` if there is no `.gz`.
 The download is atomic (temp file then rename), so a half-finished transfer never
 clobbers your existing log.
 

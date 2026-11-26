@@ -822,7 +822,10 @@ def cmd_pull(db: None, a: argparse.Namespace) -> None:
     cfg = GDriveConfig.from_env(key_file=a.key, folder_id=a.folder, file_name=a.name)
     out = a.out or DEFAULT_DB
     meta = download(cfg, out)
-    print(f"downloaded {meta['name']} ({meta['bytes']:,} bytes) -> {meta['path']}")
+    size = f"{meta['bytes']:,} bytes"
+    if meta["downloaded_bytes"] != meta["bytes"]:
+        size = f"{meta['downloaded_bytes']:,} bytes, {size} decompressed"
+    print(f"downloaded {meta['name']} ({size}) -> {meta['path']}")
     print(f"  modified on Drive: {meta.get('modifiedTime', '?')}")
 
 
@@ -905,7 +908,8 @@ def build_parser() -> argparse.ArgumentParser:
     pp = sub.add_parser("pull", help="download the logbook from Google Drive")
     pp.add_argument("--key", help="service-account JSON key (env DIVEMATE_GDRIVE_KEY)")
     pp.add_argument("--folder", help="Drive folder ID (env DIVEMATE_GDRIVE_FOLDER)")
-    pp.add_argument("--name", help="file name in the folder (default DiveMate.ddb)")
+    pp.add_argument("--name", help="file name in the folder (default DiveMate.ddb); "
+                    "NAME.gz is preferred and decompressed")
     pp.add_argument("--out", help=f"where to save it (default {DEFAULT_DB})")
     pp.set_defaults(func=cmd_pull, no_db=True)
 

@@ -12,6 +12,7 @@ Only two Drive REST calls are needed (list + download), so this uses just
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import tempfile
@@ -69,9 +70,23 @@ def _get(url: str, token: str) -> bytes:
         return resp.read()
 
 
-def find_file(cfg: GDriveConfig, token: str) -> dict[str, Any] | None:
-    """Return metadata of the newest matching file in the folder, or None."""
-    q = (f"'{cfg.folder_id}' in parents and name = '{cfg.file_name}' "
+def _candidates(file_name: str) -> list[str]:
+    """Remote names to look for, in order of preference.
+
+    The phone app now uploads the logbook gzip-compressed (``<name>.gz``), so
+    that is tried first; the plain name is kept as a fallback for older uploads.
+    A name that already ends in ``.gz`` is looked up as given.
+    """
+    if file_name.endswith(".gz"):
+        return [file_name]
+    return [file_name + ".gz", file_name]
+
+
+def find_file(cfg: GDriveConfig, token: str,
+              name: str | None = None) -> dict[str, Any] | None:
+    """Return metadata of the newest file called ``name`` in the folder, or None."""
+    name = name or cfg.file_name
+    q = (f"'{cfg.folder_id}' in parents and name = '{name}' "
          f"and trashed = false")
     params = urllib.parse.urlencode({
         "q": q,
@@ -85,17 +100,29 @@ def find_file(cfg: GDriveConfig, token: str) -> dict[str, Any] | None:
 
 
 def download(cfg: GDriveConfig, out_path: str | Path) -> dict[str, Any]:
-    """Download the logbook to ``out_path`` atomically. Returns file metadata."""
+    """Download the logbook to ``out_path`` atomically. Returns file metadata.
+
+    A ``.gz`` remote file is decompressed before it is written.
+    """
     token = _token(cfg.key_file)
-    meta = find_file(cfg, token)
+    names = _candidates(cfg.file_name)
+    meta = None
+    for name in names:
+        meta = find_file(cfg, token, name)
+        if meta is not None:
+            break
     if meta is None:
         raise FileNotFoundError(
-            f"'{cfg.file_name}' not found in folder {cfg.folder_id}. "
+            " / ".join(f"'{n}'" for n in names)
+            + f" not found in folder {cfg.folder_id}. "
             f"Is the folder shared with the service account?"
         )
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     content = _get(f"{_API}/{meta['id']}?alt=media", token)
+    meta["downloaded_bytes"] = len(content)
+    if meta["name"].endswith(".gz"):
+        content = gzip.decompress(content)
     # atomic write: temp in the same dir, then replace
     fd, tmp = tempfile.mkstemp(dir=out_path.parent, suffix=".part")
     try:

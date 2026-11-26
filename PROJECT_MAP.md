@@ -69,6 +69,8 @@ Package `divemate/` (all `.py` relevant):
   (depth/temp dive profile), `term_width`, tick helpers.
 - `gdrive.py` — **`pull` backend**: download the `.ddb` from a Google Drive
   folder with a service account. `GDriveConfig`, `find_file`, `download`.
+  Prefers the gzip-compressed `<name>.gz` (decompressed on download), falling
+  back to the plain `<name>`.
   Imported lazily (optional `gdrive` extra).
 
 ## 4. Data flow & architecture

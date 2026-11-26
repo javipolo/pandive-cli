@@ -28,4 +28,5 @@ DIVEMATE_GDRIVE_KEY="$HOME/.config/divemate-cli/service-account.json"
 DIVEMATE_GDRIVE_FOLDER="xxxxxxxxxxxxxxxxxxxxxxxxxxx"
 
 # Remote file name to look for in that folder (default: DiveMate.ddb).
+# NAME.gz is tried first and decompressed; the plain NAME is the fallback.
 #DIVEMATE_GDRIVE_FILE="DiveMate.ddb"
