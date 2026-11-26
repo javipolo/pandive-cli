@@ -10,7 +10,8 @@ frontend-agnostic data layer (no printing); `cli.py` is the argparse frontend;
 - **Commit per feature.** One logical change per commit — don't batch several
   unrelated features into one commit. Commit as each feature is finished, before
   starting the next.
-- Only commit/push when asked.
+- **Always commit after making changes.** When a change is done, commit it
+  without waiting to be asked; never leave work uncommitted. Push only when asked.
 - `completions/dmcli.bash` is generated from the CLI parser. `make hooks` installs
   a pre-commit hook that regenerates it when `divemate/cli.py` changes; otherwise
   run `make completion` after CLI changes.
