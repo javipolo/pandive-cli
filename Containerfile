@@ -22,14 +22,14 @@ ENV DIVEMATE_DB=/data/DiveMate.ddb
 # but with a stub package so this layer does NOT depend on the source tree. The
 # (large) .ddb is never baked in (also excluded via .containerignore).
 COPY pyproject.toml README.md ./
-RUN mkdir -p divemate && touch divemate/__init__.py \
+RUN mkdir -p pandive && touch pandive/__init__.py \
     && pip install --no-cache-dir '.[gdrive]' \
-    && rm -rf divemate
+    && rm -rf pandive
 
 # --- app layer: rebuilt only when the source changes -------------------------
 
 # Install the package itself without touching the already-installed deps.
-COPY divemate ./divemate
+COPY pandive ./pandive
 RUN pip install --no-cache-dir --no-deps .
 
 ENTRYPOINT ["dmcli"]

@@ -3,7 +3,7 @@ including repair of shell-split / shell-merged multi-word values (cli._query_tex
 
 import argparse
 
-from divemate import cli, query
+from pandive import cli, query
 
 
 def qt(flag=None, words=None):

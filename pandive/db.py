@@ -1,4 +1,4 @@
-"""Core data-access layer for a DiveMate .ddb (SQLite) logbook.
+"""Core data-access layer for a PanDive / DiveMate .ddb (SQLite) logbook.
 
 Frontend-agnostic: no printing, no argparse. Returns plain dicts so a CLI,
 a web view or a notebook can all consume the same results.
@@ -86,8 +86,8 @@ DIVE_COLUMNS = [
 ]
 
 
-class DiveMate:
-    """Read-only handle to a DiveMate logbook database."""
+class LogBook:
+    """Read-only handle to a PanDive / DiveMate logbook database."""
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -219,7 +219,7 @@ class DiveMate:
     def close(self) -> None:
         self.conn.close()
 
-    def __enter__(self) -> DiveMate:
+    def __enter__(self) -> LogBook:
         return self
 
     def __exit__(self, *exc: Any) -> None:

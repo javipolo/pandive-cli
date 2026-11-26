@@ -14,14 +14,14 @@ dev = ["pytest>=7"]
 gdrive = ["google-auth>=2.0", "requests>=2.0"]
 
 [project.scripts]
-dmcli = "divemate.cli:main"
+dmcli = "pandive.cli:main"
 
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["divemate"]
+packages = ["pandive"]
 
 [tool.pytest.ini_options]
 # anyio's pytest plugin is auto-loaded but unused here, and it emits a

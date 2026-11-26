@@ -7,8 +7,8 @@ set -euo pipefail
 repo="$(git rev-parse --show-toplevel)"
 
 # Regenerate the completion whenever the CLI parser changed, and stage it.
-if git diff --cached --name-only | grep -qE '^divemate/cli\.py$'; then
-    ( cd "$repo" && python -m divemate.cli completion bash > completions/dmcli.bash )
+if git diff --cached --name-only | grep -qE '^pandive/cli\.py$'; then
+    ( cd "$repo" && python -m pandive.cli completion bash > completions/dmcli.bash )
     git add "$repo/completions/dmcli.bash"
 fi
 

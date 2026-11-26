@@ -2,8 +2,8 @@
 
 import pytest
 
-from divemate import query as q
-from divemate.query import And, Compare, Flag, Not, Or
+from pandive import query as q
+from pandive.query import And, Compare, Flag, Not, Or
 
 
 def P(expr):
@@ -11,7 +11,7 @@ def P(expr):
     return q.parse(expr).expr
 
 
-# a representative enriched dive record, as DiveMate.dives() produces it
+# a representative enriched dive record, as LogBook.dives() produces it
 REC = {
     "Number": 500,
     "Place": "El Toro. Boya 3",

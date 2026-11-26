@@ -28,7 +28,7 @@ config: ## Install the example config to ~/.config/divemate-cli (won't overwrite
 	fi
 
 completion: ## Regenerate completions/dmcli.bash from the CLI parser
-	python -m divemate.cli completion bash > completions/dmcli.bash
+	python -m pandive.cli completion bash > completions/dmcli.bash
 	@echo "wrote completions/dmcli.bash"
 
 lint: ## Lint the codebase with ruff (config in pyproject.toml)

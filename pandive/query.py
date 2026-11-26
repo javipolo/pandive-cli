@@ -8,7 +8,7 @@ without touching the grammar or the CLI:
                           FIELDS registry (alias -> FieldSpec)
 
 Today the only backend is `PythonEvaluator`, which evaluates the AST against an
-in-memory dive record (a dict as returned by `DiveMate.dives`). A future
+in-memory dive record (a dict as returned by `LogBook.dives`). A future
 `SqlCompiler` would consume the very same AST + FIELDS registry and emit a SQL
 predicate instead; the `FieldSpec.sql` / `.needs` slots are reserved for it.
 

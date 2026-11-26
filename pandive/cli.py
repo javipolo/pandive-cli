@@ -1,4 +1,4 @@
-"""Command-line frontend for the DiveMate query library."""
+"""Command-line frontend for the PanDive query library."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import sys
 
 from . import query
 from .dates import format_date_es
-from .db import DiveFilter, DiveMate
+from .db import DiveFilter, LogBook
 
 DEFAULT_DB = os.environ.get("DIVEMATE_DB", "DiveMate.ddb")
 
@@ -334,7 +334,7 @@ def _fmt(v) -> str:
     return str(v)
 
 
-def cmd_list(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_list(db: LogBook, a: argparse.Namespace) -> None:
     # a leading N-M token is the dive-number range; the rest is the query
     words = list(a.query_words or [])
     a.range = words.pop(0) if words and _looks_like_range(words[0]) else None
@@ -469,7 +469,7 @@ def _dive_title(r: dict) -> str:
     return f"{num} - {place}" if (num and place) else (num or place)
 
 
-def cmd_info(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_info(db: LogBook, a: argparse.Namespace) -> None:
     tok = str(a.number).strip().lower()
     if tok in ("last", "latest"):
         number = db.boundary_number(True, diver=a.diver, all_divers=a.all_divers,
@@ -561,7 +561,7 @@ def _fill_periods(labels: list[str], by: str) -> list[str]:
     return out
 
 
-def cmd_graph(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_graph(db: LogBook, a: argparse.Namespace) -> None:
     key = a.field.strip().lower()
     if key in ("count", "dives"):
         _graph_count(db, a)
@@ -597,7 +597,7 @@ def cmd_graph(db: DiveMate, a: argparse.Namespace) -> None:
         print(line)
 
 
-def _graph_count(db: DiveMate, a: argparse.Namespace) -> None:
+def _graph_count(db: LogBook, a: argparse.Namespace) -> None:
     by = (a.by or "month").strip().lower()
     if by not in ("month", "year", "week"):
         raise ValueError("--by must be 'week', 'month' or 'year'")
@@ -642,11 +642,11 @@ def _date_xticks(rows: list[dict], n: int = 6) -> list[tuple[float, str]]:
     return out
 
 
-def cmd_count(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_count(db: LogBook, a: argparse.Namespace) -> None:
     print(db.count(_filter_from_args(a), predicate=_predicate_from_args(a)))
 
 
-def cmd_stats(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_stats(db: LogBook, a: argparse.Namespace) -> None:
     s = db.stats(_filter_from_args(a), predicate=_predicate_from_args(a))
     if a.json:
         print(json.dumps(s, ensure_ascii=False, indent=2))
@@ -683,7 +683,7 @@ def _stats_lines(s: dict) -> list[tuple[str, str]]:
     return lines
 
 
-def cmd_group(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_group(db: LogBook, a: argparse.Namespace) -> None:
     rows = db.group_count(a.by, _filter_from_args(a), limit=a.limit, order=a.sort,
                           predicate=_predicate_from_args(a), bin=a.bin)
     if a.json:
@@ -708,7 +708,7 @@ def cmd_group(db: DiveMate, a: argparse.Namespace) -> None:
     print(f"\n{total} dive{'s' if total != 1 else ''} in {ng} {name}")
 
 
-def cmd_years(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_years(db: LogBook, a: argparse.Namespace) -> None:
     rows = db.dives_per_year(_filter_from_args(a), predicate=_predicate_from_args(a))
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
@@ -716,7 +716,7 @@ def cmd_years(db: DiveMate, a: argparse.Namespace) -> None:
     _print_table(rows, ["year", "n"])
 
 
-def cmd_tanks(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_tanks(db: LogBook, a: argparse.Namespace) -> None:
     sizes = db.tank_sizes()
     if a.json:
         print(json.dumps(sizes))
@@ -724,7 +724,7 @@ def cmd_tanks(db: DiveMate, a: argparse.Namespace) -> None:
     print(" ".join(_fmt(s) for s in sizes))
 
 
-def cmd_tags(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_tags(db: LogBook, a: argparse.Namespace) -> None:
     rows = db.tags(_filter_from_args(a), predicate=_predicate_from_args(a))
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
@@ -733,7 +733,7 @@ def cmd_tags(db: DiveMate, a: argparse.Namespace) -> None:
                  ["tag", "dives"])
 
 
-def cmd_divers(db: DiveMate, a: argparse.Namespace) -> None:
+def cmd_divers(db: LogBook, a: argparse.Namespace) -> None:
     rows = db.divers()
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
@@ -923,7 +923,7 @@ def main(argv: list[str] | None = None) -> int:
             # commands like 'pull' don't need (or may create) the DB
             a.func(None, a)
         else:
-            with DiveMate(a.db) as db:
+            with LogBook(a.db) as db:
                 a.func(db, a)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
