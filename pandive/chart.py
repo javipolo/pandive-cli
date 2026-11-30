@@ -37,10 +37,13 @@ def series_chart(xs: list[float], ys: list[float | None], *,
                  title: str | None = None, ylabel: str = "",
                  xticks: list[tuple[float, str]] | None = None,
                  color: str = "cyan+", width: int | None = None,
-                 height: int = 18, int_y: bool = False) -> list[str]:
+                 height: int = 18, int_y: bool = False,
+                 gaps: bool = False) -> list[str]:
     """Plot one numeric series as a coloured line with custom x tick labels.
 
-    ``xticks`` is a list of (x position, label) for the x axis (e.g. dates)."""
+    ``xticks`` is a list of (x position, label) for the x axis (e.g. dates).
+    Missing values (None) are skipped and the line joins across them, unless
+    ``gaps`` is set: then the line breaks there."""
     vals = [v for v in ys if v is not None]
     if not vals:
         return ["(no data to plot)"]
@@ -51,7 +54,15 @@ def series_chart(xs: list[float], ys: list[float | None], *,
     py = [v for v in ys if v is not None]
     plt.clf()
     plt.theme("clear")
-    plt.plot(px, py, color=color, label=ylabel or None)
+    if gaps:
+        # one plot per run of consecutive present values; label only the first
+        label = ylabel or None
+        for seg in _segments(xs, ys):
+            plt.plot([x for x, _ in seg], [v for _, v in seg], color=color, label=label)
+            label = None
+        plt.xlim(min(xs), max(xs))
+    else:
+        plt.plot(px, py, color=color, label=ylabel or None)
     if xticks:
         plt.xticks([p for p, _ in xticks], [lbl for _, lbl in xticks])
     if int_y:
@@ -61,6 +72,22 @@ def series_chart(xs: list[float], ys: list[float | None], *,
         plt.title(title)
     plt.plotsize(width, height)
     return plt.build().split("\n")
+
+
+def _segments(xs: list[float], ys: list[float | None]) -> list[list[tuple[float, float]]]:
+    """Split a series into runs of consecutive non-None points."""
+    out: list[list[tuple[float, float]]] = []
+    run: list[tuple[float, float]] = []
+    for x, v in zip(xs, ys, strict=True):
+        if v is None:
+            if run:
+                out.append(run)
+            run = []
+        else:
+            run.append((x, v))
+    if run:
+        out.append(run)
+    return out
 
 
 def bar_chart(labels: list[str], values: list[float | None], *,

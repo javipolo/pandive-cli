@@ -94,3 +94,9 @@ def test_group_chart_period_fills_gaps(monkeypatch, capsys):
     assert seen["ys"] == [19, None, 14]          # 2020 has no data -> gap
     assert [lbl for _, lbl in seen["xticks"]] == ["2019", "2020", "2021"]
     assert seen["int_y"] is True
+    assert seen["gaps"] is True
+
+
+def test_chart_segments():
+    from pandive.chart import _segments
+    assert _segments([0, 1, 2, 3, 4], [1, None, 3, 4, None]) == [[(0, 1)], [(2, 3), (3, 4)]]

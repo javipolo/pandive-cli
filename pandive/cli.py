@@ -841,7 +841,7 @@ def _group_chart(a: argparse.Namespace, rows: list[dict], col: str, label: str) 
     xticks = [(float(i), labels[i]) for i in range(0, len(labels), step)]
     int_y = all(float(y).is_integer() for y in present)
     for line in series_chart(list(range(len(labels))), ys, title=title, ylabel=label,
-                             xticks=xticks, int_y=int_y):
+                             xticks=xticks, int_y=int_y, gaps=True):
         print(line)
 
 
