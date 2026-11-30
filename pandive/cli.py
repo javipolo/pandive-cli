@@ -760,6 +760,8 @@ def cmd_group(db: LogBook, a: argparse.Namespace) -> None:
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return
+    if a.chart:
+        return _group_chart(a, rows, "dives", "dives")
     # virtual split dimensions have no natural plural noun — call them "groups"
     key = a.by.strip().lower()
     field = "groups" if key in ("weekend", "weekday", "night", "day",
@@ -791,6 +793,8 @@ def _group_agg(db: LogBook, a: argparse.Namespace) -> None:
         print(json.dumps([{"value": r["value"], "dives": r["dives"], label: r["agg"]}
                           for r in rows], ensure_ascii=False, indent=2))
         return
+    if a.chart:
+        return _group_chart(a, rows, "agg", label)
     key = a.by.strip().lower()
     field = "groups" if key in ("weekend", "weekday", "night", "day",
                                 "watertemp", "temp", "temperature", "temperatura") \
@@ -807,6 +811,38 @@ def _group_agg(db: LogBook, a: argparse.Namespace) -> None:
     _print_table(table, cols)
     ng = len(rows)
     print(f"\n{ng} {field if ng != 1 else key}")
+
+
+_PERIOD_KEYS = {"year": "year", "año": "year", "ano": "year",
+                "month": "month", "mes": "month", "week": "week", "semana": "week"}
+
+
+def _group_chart(a: argparse.Namespace, rows: list[dict], col: str, label: str) -> None:
+    """`group --chart`: a line over time for year/month/week groupings (always
+    chronological, empty periods filled), horizontal bars for anything else (in
+    the table's order)."""
+    from .chart import bar_chart, series_chart
+    title = f"{label} by {a.by.lower()} — {_describe_filters(a)}"
+    period = _PERIOD_KEYS.get(a.by.strip().lower())
+    if period is None:
+        for line in bar_chart([str(r["value"]) for r in rows], [r[col] for r in rows],
+                              title=title):
+            print(line)
+        return
+    vals = {r["value"]: r[col] for r in rows if r["value"] is not None}
+    labels = _fill_periods(sorted(vals), period)
+    empty = 0 if col == "dives" else None   # no dives = 0; no data to fold = gap
+    ys: list[float | None] = [vals.get(lbl, empty) for lbl in labels]
+    present = [y for y in ys if y is not None]
+    if not present:
+        print("(no data to plot)")
+        return
+    step = max(1, len(labels) // 8)
+    xticks = [(float(i), labels[i]) for i in range(0, len(labels), step)]
+    int_y = all(float(y).is_integer() for y in present)
+    for line in series_chart(list(range(len(labels))), ys, title=title, ylabel=label,
+                             xticks=xticks, int_y=int_y):
+        print(line)
 
 
 def cmd_years(db: LogBook, a: argparse.Namespace) -> None:
@@ -989,6 +1025,9 @@ def build_parser() -> argparse.ArgumentParser:
                       help="sort descending (default for --sort count / agg)")
     pg.add_argument("--bin", type=int, default=2,
                     help="band width in °C for 'watertemp' grouping (default 2)")
+    pg.add_argument("--chart", action="store_true",
+                    help="draw the result instead of a table: a line over time for "
+                    "year/month/week, horizontal bars otherwise")
     _add_filter_args(pg)
     pg.set_defaults(func=cmd_group)
 

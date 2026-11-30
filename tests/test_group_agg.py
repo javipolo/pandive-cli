@@ -75,3 +75,22 @@ def test_group_buddies_direction():
     assert names() == ["Ana", "Bea"]
     assert names(desc=False) == ["Bea", "Ana"]
     assert names(order="value", desc=True) == ["Bea", "Ana"]
+
+
+def test_group_chart_period_fills_gaps(monkeypatch, capsys):
+    import argparse
+
+    from pandive import chart, cli
+    seen = {}
+
+    def fake_series(xs, ys, **kw):
+        seen.update(xs=xs, ys=ys, **kw)
+        return ["ok"]
+    monkeypatch.setattr(chart, "series_chart", fake_series)
+    a = argparse.Namespace(by="year", query=None, query_words=[])
+    monkeypatch.setattr(cli, "_describe_filters", lambda a: "all dives")
+    rows = [{"value": "2021", "agg": 14}, {"value": "2019", "agg": 19}]
+    cli._group_chart(a, rows, "agg", "min(watertemp)")
+    assert seen["ys"] == [19, None, 14]          # 2020 has no data -> gap
+    assert [lbl for _, lbl in seen["xticks"]] == ["2019", "2020", "2021"]
+    assert seen["int_y"] is True

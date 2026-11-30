@@ -74,7 +74,8 @@ Package `pandive/` (all `.py` relevant):
 - `dates.py` — **pure date/period helpers**, no DB. `parse_date` (ISO + ES
   `dd-mm-yyyy`), `format_date_es`, `parse_period` ("this month", "2024",
   "last year"…) → ISO range.
-- `chart.py` — **terminal charts via plotext.** `series_chart`, `profile_chart`
+- `chart.py` — **terminal charts via plotext.** `series_chart`, `bar_chart`
+  (horizontal bars, for `group --chart`), `profile_chart`
   (depth/temp dive profile), `term_width`, tick helpers.
 - `env.py` — **settings**: `getenv(name)` reads `PANDIVE_<name>`, falling back to
   legacy `DIVEMATE_<name>`; `default_db()`; `DEFAULT_DB_NAME` (`PanDive.ddb`),

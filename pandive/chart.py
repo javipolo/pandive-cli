@@ -2,7 +2,8 @@
 
 ``profile_chart`` draws a dive's depth profile (surface at the top, blue) with
 temperature overlaid (red, right axis). ``series_chart`` plots a single numeric
-series over time. Both use ``plotext``, which is a hard dependency.
+series over time; ``bar_chart`` draws labelled horizontal bars.
+All use ``plotext``, which is a hard dependency.
 """
 
 from __future__ import annotations
@@ -59,6 +60,28 @@ def series_chart(xs: list[float], ys: list[float | None], *,
     if title:
         plt.title(title)
     plt.plotsize(width, height)
+    return plt.build().split("\n")
+
+
+def bar_chart(labels: list[str], values: list[float | None], *,
+              title: str | None = None, color: str = "cyan+",
+              width: int | None = None) -> list[str]:
+    """Horizontal bars, one per label, top to bottom in the given order.
+    Labels with no value (None) are left out."""
+    pairs = [(lbl, v) for lbl, v in zip(labels, values, strict=True) if v is not None]
+    if not pairs:
+        return ["(no data to plot)"]
+    if width is None:
+        width = max(40, min(100, term_width() - 2))
+    plt.clf()
+    plt.theme("clear")
+    # plotext stacks horizontal bars bottom-up; reverse so the first is on top
+    pairs.reverse()
+    plt.bar([lbl for lbl, _ in pairs], [v for _, v in pairs],
+            orientation="horizontal", color=color, width=0.6)
+    if title:
+        plt.title(title)
+    plt.plotsize(width, min(60, 2 * len(pairs) + 5))
     return plt.build().split("\n")
 
 
