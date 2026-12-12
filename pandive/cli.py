@@ -575,11 +575,40 @@ def cmd_info(db: LogBook, a: argparse.Namespace) -> None:
               f"use --diver ID to pick one)")
 
 
-PROFILE_COLUMNS = ["time_min", "depth_m", "temp_c"]
+# columns `profile` can show: --columns name -> (header, index in a sample row)
+PROFILE_COLUMNS = {
+    "time": ("time_min", 0),
+    "depth": ("depth_m", 1),
+    "temp": ("temp_c", 2),
+}
+
+
+def _profile_columns(columns: str | None, added: list[str] | None
+                     ) -> list[tuple[str, int | None]]:
+    """(header, sample index) pairs for `profile`; the index is None for the empty
+    --add-column ones, which go last."""
+    by_name = {**PROFILE_COLUMNS, **{v[0]: v for v in PROFILE_COLUMNS.values()}}
+    cols: list[tuple[str, int | None]] = []
+    for tok in columns.split(",") if columns is not None else PROFILE_COLUMNS:
+        col = by_name.get(tok.strip().lower())
+        if col is None:
+            raise ValueError(f"unknown profile column {tok.strip()!r} "
+                             f"(choose from: {', '.join(PROFILE_COLUMNS)})")
+        cols.append(col)
+    for name in added or []:
+        if not name.strip():
+            raise ValueError("--add-column needs a name")
+        cols.append((name.strip(), None))
+    headers = [h for h, _ in cols]
+    for h in headers:
+        if headers.count(h) > 1:
+            raise ValueError(f"duplicate column {h!r}")
+    return cols
 
 
 def cmd_profile(db: LogBook, a: argparse.Namespace) -> None:
     # problems are raised, not printed: stdout is often redirected to a file
+    cols = _profile_columns(a.columns, a.add_column)
     number = _resolve_number(db, a)
     if number is None:
         raise ValueError("no dives")
@@ -588,23 +617,29 @@ def cmd_profile(db: LogBook, a: argparse.Namespace) -> None:
     prof = db.dive_profile(number, diver=a.diver, include_deleted=a.include_deleted)
     if prof is None:
         raise ValueError(f"no depth profile recorded for dive #{number}")
-    samples = sample_profile(prof, a.every)
+    headers = [h for h, _ in cols]
+    rows = [[None if i is None else s[i] for _, i in cols]
+            for s in sample_profile(prof, a.every)]
     if a.json:
-        print(json.dumps([dict(zip(PROFILE_COLUMNS, s, strict=True)) for s in samples],
-                         indent=2))
+        print(json.dumps([dict(zip(headers, r, strict=True)) for r in rows],
+                         ensure_ascii=False, indent=2))
         return
-    cells = [["" if v is None else f"{v:g}" for v in s] for s in samples]
+    cells = [["" if v is None else f"{v:g}" for v in r] for r in rows]
     if a.format == "csv":
-        csv.writer(sys.stdout, lineterminator="\n").writerows([PROFILE_COLUMNS, *cells])
+        csv.writer(sys.stdout, lineterminator="\n").writerows([headers, *cells])
         return
-    widths = [max(len(v) for v in col)
-              for col in zip(PROFILE_COLUMNS, *cells, strict=True)]
     md = a.format == "markdown"
-    # right-aligned columns; in Markdown the rule's trailing colon says so
-    rule = ["-" * (w - 1) + ":" if md else "-" * w for w in widths]
-    for row in [PROFILE_COLUMNS, rule, *cells]:
-        padded = [v.rjust(w) for v, w in zip(row, widths, strict=True)]
-        print(f"| {' | '.join(padded)} |" if md else "  ".join(padded))
+    if md:
+        headers = [h.replace("|", "\\|") for h in headers]
+    widths = [max(len(v) for v in col) for col in zip(headers, *cells, strict=True)]
+    # numbers are right-aligned (in Markdown, the rule's trailing colon says so)
+    numeric = [i is not None for _, i in cols]
+    rule = ["-" * (w - 1) + ":" if md and num else "-" * w
+            for w, num in zip(widths, numeric, strict=True)]
+    for row in [headers, rule, *cells]:
+        padded = [v.rjust(w) if num else v.ljust(w)
+                  for v, w, num in zip(row, widths, numeric, strict=True)]
+        print(f"| {' | '.join(padded)} |" if md else "  ".join(padded).rstrip())
 
 
 # numeric fields that `graph` can plot: user alias -> (row key, unit)
@@ -1043,6 +1078,11 @@ def build_parser() -> argparse.ArgumentParser:
                      help="dive number (e.g. 501), or 'last' / 'first'")
     ppr.add_argument("--every", type=_positive_minutes, metavar="MIN",
                      help="one row every MIN minutes (default: every sample)")
+    ppr.add_argument("--columns", metavar="LIST",
+                     help="comma-separated columns to show, in order: "
+                     f"{', '.join(PROFILE_COLUMNS)} (default: all)")
+    ppr.add_argument("--add-column", action="append", metavar="NAME",
+                     help="append an empty column to fill in by hand (repeatable)")
     pfmt = ppr.add_mutually_exclusive_group()
     pfmt.add_argument("--csv", dest="format", action="store_const", const="csv",
                       help="output CSV")

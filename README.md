@@ -381,6 +381,19 @@ $ pdive profile 732 --every 5 --markdown
 ...
 ```
 
+`--columns` picks the columns and their order (`time`, `depth`, `temp`), and
+`--add-column NAME` appends an empty one to fill in by hand, e.g. your position on
+the line in a cave dive (repeat it for more):
+
+```console
+$ pdive profile 732 --every 5 --columns time,depth --add-column location --md
+| time_min | depth_m | location |
+| -------: | ------: | -------- |
+|        0 |     3.9 |          |
+|        5 |    17.6 |          |
+...
+```
+
 Output is plain text by default, `--csv` for a spreadsheet, `--markdown` (`--md`)
 for notes, or JSON with the global `--json`. As in `info`, the dive can be `last`
 or `first`, and `--diver ID` picks a diver if the number is shared.

@@ -96,3 +96,35 @@ def test_missing_dive_or_profile_is_an_error(run):
 def test_every_must_be_positive(bad, capsys):
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["profile", "1", f"--every={bad}"])
+
+
+def test_columns_pick_and_order(run):
+    assert run("--every", "5", "--csv", "--columns", "depth, time_min",
+               profile=prof(60, 6)) == "depth_m,time_min\n0,0\n5,5\n"
+
+
+def test_add_columns_are_empty_and_last(run):
+    args = ("--every", "5", "--columns", "time", "--add-column", "sitio, línea",
+            "--add-column", "a|b")
+    assert run(*args, "--csv", profile=prof(60, 6)) == (
+        'time_min,"sitio, línea",a|b\n0,,\n5,,\n')
+    assert run(*args, "--md", profile=prof(60, 6)).splitlines() == [
+        "| time_min | sitio, línea | a\\|b |",
+        "| -------: | ------------ | ---- |",
+        "|        0 |              |      |",
+        "|        5 |              |      |",
+    ]
+    assert json.loads(run(*args, profile=prof(60, 6), pre=["--json"]))[1] == {
+        "time_min": 5, "sitio, línea": None, "a|b": None}
+
+
+@pytest.mark.parametrize("args,msg", [
+    (("--columns", "time,foo"), "unknown profile column 'foo'"),
+    (("--columns", ""), "unknown profile column ''"),
+    (("--columns", "time,time_min"), "duplicate column 'time_min'"),
+    (("--add-column", "temp_c"), "duplicate column 'temp_c'"),
+    (("--add-column", " "), "needs a name"),
+])
+def test_bad_columns(run, args, msg):
+    with pytest.raises(ValueError, match=msg):
+        run(*args, profile=prof(60, 6))
