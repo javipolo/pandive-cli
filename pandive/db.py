@@ -94,6 +94,24 @@ def is_blank_tank(t: dict[str, Any]) -> bool:
             and (t.get("O2") or 21) == 21 and not t.get("He"))
 
 
+def sample_profile(prof: dict[str, Any], every: float | None = None
+                   ) -> list[tuple[float, float, float | None]]:
+    """(minutes, depth, temp) rows from a `LogBook.dive_profile` result.
+
+    With ``every`` (minutes), keep only the first sample at or after each multiple
+    of it; values are the readings at that instant, not averages."""
+    temps = prof["temps"] or [None] * len(prof["times"])
+    out: list[tuple[float, float, float | None]] = []
+    due = 0.0
+    for t, depth, temp in zip(prof["times"], prof["depths"], temps, strict=True):
+        if every:
+            if t < due - 1e-9:
+                continue
+            due = (int(t / every + 1e-9) + 1) * every
+        out.append((round(t, 2), depth, temp))
+    return out
+
+
 class LogBook:
     """Read-only handle to a PanDive / DiveMate logbook database."""
 

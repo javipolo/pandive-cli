@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 import sys
 
 from . import query
 from .dates import format_date_es
-from .db import DiveFilter, LogBook
+from .db import DiveFilter, LogBook, sample_profile
 from .env import DEFAULT_DB_NAME, default_db, getenv
 
 DEFAULT_DB = default_db()
@@ -524,20 +525,23 @@ def _dive_title(r: dict) -> str:
     return f"{num} - {place}" if (num and place) else (num or place)
 
 
-def cmd_info(db: LogBook, a: argparse.Namespace) -> None:
+def _resolve_number(db: LogBook, a: argparse.Namespace) -> int | None:
+    """Dive number from the N argument: a number, 'last' or 'first' (None if the
+    logbook has no dives)."""
     tok = str(a.number).strip().lower()
-    if tok in ("last", "latest"):
-        number = db.boundary_number(True, diver=a.diver, all_divers=a.all_divers,
-                                    include_deleted=a.include_deleted)
-    elif tok in ("first", "oldest"):
-        number = db.boundary_number(False, diver=a.diver, all_divers=a.all_divers,
-                                    include_deleted=a.include_deleted)
-    else:
-        try:
-            number = int(a.number)
-        except ValueError:
-            raise ValueError(
-                f"invalid dive {a.number!r} (a number, 'last' or 'first')") from None
+    if tok in ("last", "latest", "first", "oldest"):
+        return db.boundary_number(tok in ("last", "latest"), diver=a.diver,
+                                  all_divers=a.all_divers,
+                                  include_deleted=a.include_deleted)
+    try:
+        return int(a.number)
+    except ValueError:
+        raise ValueError(
+            f"invalid dive {a.number!r} (a number, 'last' or 'first')") from None
+
+
+def cmd_info(db: LogBook, a: argparse.Namespace) -> None:
+    number = _resolve_number(db, a)
     if number is None:
         print("no dives")
         return
@@ -568,6 +572,38 @@ def cmd_info(db: LogBook, a: argparse.Namespace) -> None:
     if len(rows) > 1:
         print(f"\n({len(rows)} dives share #{number} — "
               f"use --diver ID to pick one)")
+
+
+PROFILE_COLUMNS = ["time_min", "depth_m", "temp_c"]
+
+
+def cmd_profile(db: LogBook, a: argparse.Namespace) -> None:
+    # problems are raised, not printed: stdout is often redirected to a file
+    number = _resolve_number(db, a)
+    if number is None:
+        raise ValueError("no dives")
+    if not db.dive_full(number, diver=a.diver, include_deleted=a.include_deleted):
+        raise ValueError(f"no dive #{number}")
+    prof = db.dive_profile(number, diver=a.diver)
+    if prof is None:
+        raise ValueError(f"no depth profile recorded for dive #{number}")
+    samples = sample_profile(prof, a.every)
+    if a.json:
+        print(json.dumps([dict(zip(PROFILE_COLUMNS, s, strict=True)) for s in samples],
+                         indent=2))
+        return
+    cells = [["" if v is None else f"{v:g}" for v in s] for s in samples]
+    if a.format == "csv":
+        csv.writer(sys.stdout, lineterminator="\n").writerows([PROFILE_COLUMNS, *cells])
+        return
+    widths = [max(len(v) for v in col)
+              for col in zip(PROFILE_COLUMNS, *cells, strict=True)]
+    md = a.format == "markdown"
+    # right-aligned columns; in Markdown the rule's trailing colon says so
+    rule = ["-" * (w - 1) + ":" if md else "-" * w for w in widths]
+    for row in [PROFILE_COLUMNS, rule, *cells]:
+        padded = [v.rjust(w) for v, w in zip(row, widths, strict=True)]
+        print(f"| {' | '.join(padded)} |" if md else "  ".join(padded))
 
 
 # numeric fields that `graph` can plot: user alias -> (row key, unit)
@@ -909,6 +945,7 @@ def _bash_completion_script() -> str:
                   "night", "buddy", "region", "watertemp"],
         "graph": [*sorted(GRAPH_FIELDS), "count"],
         "info": ["last", "first"],
+        "profile": ["last", "first"],
         "completion": ["bash"],
     }
     cases = []
@@ -966,6 +1003,16 @@ def cmd_pull(db: None, a: argparse.Namespace) -> None:
     print(f"  modified on Drive: {meta.get('modifiedTime', '?')}")
 
 
+def _positive_minutes(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0.0
+    if not 0 < value < float("inf"):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a positive number of minutes")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pandive-cli",
                                 description="Query a PanDive / DiveMate .ddb logbook.")
@@ -989,6 +1036,22 @@ def build_parser() -> argparse.ArgumentParser:
     pi.add_argument("--include-deleted", action="store_true",
                     help="include dives DiveMate soft-deleted (Status=2)")
     pi.set_defaults(func=cmd_info)
+
+    ppr = sub.add_parser("profile", help="table of depth and temperature over a dive")
+    ppr.add_argument("number", metavar="N",
+                     help="dive number (e.g. 501), or 'last' / 'first'")
+    ppr.add_argument("--every", type=_positive_minutes, metavar="MIN",
+                     help="one row every MIN minutes (default: every sample)")
+    pfmt = ppr.add_mutually_exclusive_group()
+    pfmt.add_argument("--csv", dest="format", action="store_const", const="csv",
+                      help="output CSV")
+    pfmt.add_argument("--markdown", "--md", dest="format", action="store_const",
+                      const="markdown", help="output a Markdown table")
+    ppr.add_argument("--diver", type=int, metavar="ID",
+                     help="pick a diver if a number is shared (default: the owner)")
+    ppr.add_argument("--include-deleted", action="store_true",
+                     help="include dives DiveMate soft-deleted (Status=2)")
+    ppr.set_defaults(func=cmd_profile, all_divers=False)
 
     pc = sub.add_parser("count", help="count matching dives")
     _add_filter_args(pc)

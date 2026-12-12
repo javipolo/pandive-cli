@@ -24,7 +24,7 @@ terminal charts. Also reads the Pandive extension tables (see memory
 - `pandive-cli` (repo root) + `pdive` symlink: shell wrapper that sources
   `~/.config/pandive-cli/config` (fallback `~/.config/divemate-cli/config`)
   and runs the CLI (via container image or local).
-- Subcommands: `list info count graph stats group years tanks tags divers
+- Subcommands: `list info profile count graph stats group years tanks tags divers
   query-help completion pull`.
 - Make targets: `make test` (pytest), `make lint` (ruff), `make completion`
   (regenerate `completions/pandive-cli.bash`), `make hooks` (enable `.githooks`),
@@ -53,7 +53,9 @@ Package `pandive/` (all `.py` relevant):
   `divers`, `tank_sizes`, cached helpers `buddy_names` / `dive_tags` /
   `dive_tanks` (per-dive tank rows; redundant blanks per `is_blank_tank`
   dropped) / `sac` /
-  `owner_id`. `@dataclass DiveFilter` (structured filter). Module consts:
+  `owner_id`. `@dataclass DiveFilter` (structured filter).
+  `sample_profile()` (pure: thin a `dive_profile` result to one row every N
+  minutes, for `profile --every`). Module consts:
   `DIVE_COLUMNS`, `_GROUPABLE`, `TEMP_BIN_C`, `EMPTY_SENTINEL`, night-window
   consts. `_group_expr` maps a group key (incl. virtual year/month/week/
   weekend/night/watertemp) to SQL.

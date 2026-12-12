@@ -118,6 +118,7 @@ Run `pdive <command> --help` for the full option list of any command.
 |---------|--------------|
 | `list`  | List dives matching the filters (optional `N-M` number range) |
 | `info`  | Show every detail of one dive by its number |
+| `profile` | Table of depth and temperature over a dive (text, CSV or Markdown) |
 | `count` | Count matching dives |
 | `graph` | Plot a numeric field over time |
 | `stats` | Aggregate statistics over matching dives |
@@ -364,6 +365,25 @@ e.g. `pdive info last`.
 
 A dive number is only unique per diver; if several profiles share it, all are
 shown — pass `--diver ID` (see `pdive divers`) to pick one.
+
+### `profile`
+
+Lists a dive's recorded depth and temperature as a table. `--every MIN` keeps one
+row every MIN minutes (default: every sample the computer logged); the values are
+the readings at that moment, not averages.
+
+```console
+$ pdive profile 732 --every 5 --markdown
+| time_min | depth_m | temp_c |
+| -------: | ------: | -----: |
+|        0 |     3.9 |     18 |
+|        5 |    17.6 |     17 |
+...
+```
+
+Output is plain text by default, `--csv` for a spreadsheet, `--markdown` (`--md`)
+for notes, or JSON with the global `--json`. As in `info`, the dive can be `last`
+or `first`, and `--diver ID` picks a diver if the number is shared.
 
 ### `stats`
 
