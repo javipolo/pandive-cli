@@ -515,16 +515,21 @@ class LogBook:
         return out
 
     def dive_profile(self, number: int, diver: int | None = None,
-                     all_divers: bool = False) -> dict[str, Any] | None:
+                     all_divers: bool = False,
+                     include_deleted: bool = False) -> dict[str, Any] | None:
         """Sampled depth (and temperature) profile for a dive, or None.
 
         DiveMate stores samples as fixed-width digit runs: `Profile` holds depth
         in 12-char records (first 4 digits = depth in decimetres), `Profile2`
         holds temperature in 11-char records (first 4 digits = centi-°C).
         `ProfileInt` is the sample interval in seconds. Returns a dict with
-        `times` (minutes), `depths` (m) and `temps` (°C or None per sample)."""
+        `times` (minutes), `depths` (m) and `temps` (°C or None per sample).
+        Deleted dives often reuse a live dive's number; they are only considered
+        with ``include_deleted``, and after the live one."""
         clauses = ["L.Number = ?"]
         params: list[Any] = [number]
+        if not include_deleted:
+            clauses.append("(L.Status IS NULL OR L.Status != 2)")
         if not all_divers:
             d = diver if diver is not None else self.owner_id()
             if d is not None:
@@ -532,7 +537,8 @@ class LogBook:
                 params.append(d)
         row = self.conn.execute(
             "SELECT ProfileInt, Profile, Profile2 FROM Logbook L WHERE "
-            + " AND ".join(clauses), params).fetchone()
+            + " AND ".join(clauses)
+            + " ORDER BY COALESCE(L.Status, 0) = 2, L.ID", params).fetchone()
         if row is None:
             return None
         interval = row["ProfileInt"] or 0

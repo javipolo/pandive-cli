@@ -1,6 +1,7 @@
 """Tests for the `profile` command and its sampling helper."""
 
 import json
+import sqlite3
 
 import pytest
 
@@ -33,6 +34,23 @@ def test_every_uses_next_sample_without_drifting():
 
 def test_every_shorter_than_interval_keeps_all_samples():
     assert len(sample_profile(prof(60, 5), 0.5)) == 5
+
+
+def test_dive_profile_skips_deleted_dives_sharing_the_number():
+    db = LogBook.__new__(LogBook)
+    db.conn = sqlite3.connect(":memory:")
+    db.conn.row_factory = sqlite3.Row
+    db.conn.execute("CREATE TABLE Logbook (ID, Number, DiverID, Status, ProfileInt, "
+                    "Profile, Profile2)")
+    db.conn.executemany("INSERT INTO Logbook VALUES (?,?,?,?,?,?,NULL)", [
+        (1, 7, 4, 2, None, None),              # deleted, without a profile
+        (2, 7, 4, 1, 10, "0123" + "0" * 8),    # the live dive
+        (3, 8, 4, 2, 10, "0456" + "0" * 8),    # number only used by a deleted dive
+    ])
+    assert db.dive_profile(7, diver=4)["depths"] == [12.3]
+    assert db.dive_profile(7, diver=4, include_deleted=True)["depths"] == [12.3]
+    assert db.dive_profile(8, diver=4) is None
+    assert db.dive_profile(8, diver=4, include_deleted=True)["depths"] == [45.6]
 
 
 @pytest.fixture

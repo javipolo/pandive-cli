@@ -547,7 +547,8 @@ def cmd_info(db: LogBook, a: argparse.Namespace) -> None:
         return
     rows = db.dive_full(number, diver=a.diver, all_divers=a.all_divers,
                         include_deleted=a.include_deleted)
-    prof = db.dive_profile(number, diver=a.diver, all_divers=a.all_divers)
+    prof = db.dive_profile(number, diver=a.diver, all_divers=a.all_divers,
+                           include_deleted=a.include_deleted)
     if a.json:
         for r in rows:
             r["profile"] = prof
@@ -584,7 +585,7 @@ def cmd_profile(db: LogBook, a: argparse.Namespace) -> None:
         raise ValueError("no dives")
     if not db.dive_full(number, diver=a.diver, include_deleted=a.include_deleted):
         raise ValueError(f"no dive #{number}")
-    prof = db.dive_profile(number, diver=a.diver)
+    prof = db.dive_profile(number, diver=a.diver, include_deleted=a.include_deleted)
     if prof is None:
         raise ValueError(f"no depth profile recorded for dive #{number}")
     samples = sample_profile(prof, a.every)
