@@ -580,6 +580,15 @@ PROFILE_COLUMNS = {
     "time": ("time_min", 0),
     "depth": ("depth_m", 1),
     "temp": ("temp_c", 2),
+    "ndl": ("ndl_min", 3),
+    "tts": ("tts_min", 4),
+    "stop": ("stop_m", 5),
+}
+DEFAULT_PROFILE_COLUMNS = ["time", "depth", "temp"]
+# what --chart can draw -> axis label
+PROFILE_CHART_LABELS = {
+    "depth": "depth (m)", "temp": "temp (°C)", "ndl": "NDL (min)",
+    "tts": "TTS (min)", "stop": "stop (m)",
 }
 
 
@@ -589,7 +598,7 @@ def _profile_columns(columns: str | None, added: list[str] | None
     --add-column ones, which go last."""
     by_name = {**PROFILE_COLUMNS, **{v[0]: v for v in PROFILE_COLUMNS.values()}}
     cols: list[tuple[str, int | None]] = []
-    for tok in columns.split(",") if columns is not None else PROFILE_COLUMNS:
+    for tok in columns.split(",") if columns is not None else DEFAULT_PROFILE_COLUMNS:
         col = by_name.get(tok.strip().lower())
         if col is None:
             raise ValueError(f"unknown profile column {tok.strip()!r} "
@@ -606,20 +615,57 @@ def _profile_columns(columns: str | None, added: list[str] | None
     return cols
 
 
+def _profile_chart_fields(text: str) -> list[str]:
+    fields = [t.strip().lower() for t in text.split(",")]
+    for f in fields:
+        if f not in PROFILE_CHART_LABELS:
+            raise ValueError(f"cannot chart {f!r} "
+                             f"(choose from: {', '.join(PROFILE_CHART_LABELS)})")
+    if len(fields) > 2 or len(set(fields)) != len(fields):
+        raise ValueError("--chart takes one field, or two different ones")
+    return fields
+
+
+def _print_profile_chart(samples: list[tuple], fields: list[str], title: str,
+                         number: int) -> None:
+    from .chart import samples_chart
+    series = {f: [s[PROFILE_COLUMNS[f][1]] for s in samples] for f in fields}
+    missing = [f for f in fields if all(v is None for v in series[f])]
+    hint = (" (only logged while a deco stop is mandatory)"
+            if {"tts", "stop"} & set(missing) else "")
+    note = f"no {' or '.join(missing)} data for dive #{number}{hint}"
+    if len(missing) == len(fields):
+        raise ValueError(note)
+    for line in samples_chart(
+            [s[0] for s in samples],
+            [(PROFILE_CHART_LABELS[f], series[f], f in ("depth", "stop"), f != "temp")
+             for f in fields if f not in missing], title=title):
+        print(line)
+    if missing:
+        print(f"({note})")
+
+
 def cmd_profile(db: LogBook, a: argparse.Namespace) -> None:
     # problems are raised, not printed: stdout is often redirected to a file
     cols = _profile_columns(a.columns, a.add_column)
+    chart = _profile_chart_fields(a.chart) if a.chart is not None else None
+    if chart and (a.columns is not None or a.add_column):
+        raise ValueError("--columns / --add-column do not apply to --chart")
     number = _resolve_number(db, a)
     if number is None:
         raise ValueError("no dives")
-    if not db.dive_full(number, diver=a.diver, include_deleted=a.include_deleted):
+    dives = db.dive_full(number, diver=a.diver, include_deleted=a.include_deleted)
+    if not dives:
         raise ValueError(f"no dive #{number}")
     prof = db.dive_profile(number, diver=a.diver, include_deleted=a.include_deleted)
     if prof is None:
         raise ValueError(f"no depth profile recorded for dive #{number}")
+    samples = sample_profile(prof, a.every)
+    if chart and not a.json:
+        _print_profile_chart(samples, chart, _dive_title(dives[0]), number)
+        return
     headers = [h for h, _ in cols]
-    rows = [[None if i is None else s[i] for _, i in cols]
-            for s in sample_profile(prof, a.every)]
+    rows = [[None if i is None else s[i] for _, i in cols] for s in samples]
     if a.json:
         print(json.dumps([dict(zip(headers, r, strict=True)) for r in rows],
                          ensure_ascii=False, indent=2))
@@ -1080,7 +1126,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="one row every MIN minutes (default: every sample)")
     ppr.add_argument("--columns", metavar="LIST",
                      help="comma-separated columns to show, in order: "
-                     f"{', '.join(PROFILE_COLUMNS)} (default: all)")
+                     f"{', '.join(PROFILE_COLUMNS)} "
+                     f"(default: {','.join(DEFAULT_PROFILE_COLUMNS)})")
     ppr.add_argument("--add-column", action="append", metavar="NAME",
                      help="append an empty column to fill in by hand (repeatable)")
     pfmt = ppr.add_mutually_exclusive_group()
@@ -1088,6 +1135,9 @@ def build_parser() -> argparse.ArgumentParser:
                       help="output CSV")
     pfmt.add_argument("--markdown", "--md", dest="format", action="store_const",
                       const="markdown", help="output a Markdown table")
+    pfmt.add_argument("--chart", metavar="FIELD[,FIELD]",
+                      help="draw one or two fields over the dive instead of a table: "
+                      f"{', '.join(PROFILE_CHART_LABELS)} (e.g. ndl,tts)")
     ppr.add_argument("--diver", type=int, metavar="ID",
                      help="pick a diver if a number is shared (default: the owner)")
     ppr.add_argument("--include-deleted", action="store_true",

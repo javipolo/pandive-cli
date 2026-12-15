@@ -55,7 +55,7 @@ Package `pandive/` (all `.py` relevant):
   dropped) / `sac` /
   `owner_id`. `@dataclass DiveFilter` (structured filter).
   `sample_profile()` (pure: thin a `dive_profile` result to one row every N
-  minutes, for `profile --every`). Module consts:
+  minutes, for `profile --every`); `_parse_deco()` (NDL/TTS/stop from `Profile4`). Module consts:
   `DIVE_COLUMNS`, `_GROUPABLE`, `TEMP_BIN_C`, `EMPTY_SENTINEL`, night-window
   consts. `_group_expr` maps a group key (incl. virtual year/month/week/
   weekend/night/watertemp) to SQL.
@@ -77,7 +77,8 @@ Package `pandive/` (all `.py` relevant):
   `dd-mm-yyyy`), `format_date_es`, `parse_period` ("this month", "2024",
   "last year"…) → ISO range.
 - `chart.py` — **terminal charts via plotext.** `series_chart`, `bar_chart`
-  (horizontal bars, for `group --chart`), `profile_chart`
+  (horizontal bars, for `group --chart`), `samples_chart` (one or two per-sample
+  fields on twin axes, for `profile --chart`), `profile_chart`
   (depth/temp dive profile), `term_width`, tick helpers.
 - `env.py` — **settings**: `getenv(name)` reads `PANDIVE_<name>`, falling back to
   legacy `DIVEMATE_<name>`; `default_db()`; `DEFAULT_DB_NAME` (`PanDive.ddb`),

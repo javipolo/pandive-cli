@@ -95,21 +95,47 @@ def is_blank_tank(t: dict[str, Any]) -> bool:
 
 
 def sample_profile(prof: dict[str, Any], every: float | None = None
-                   ) -> list[tuple[float, float, float | None]]:
-    """(minutes, depth, temp) rows from a `LogBook.dive_profile` result.
+                   ) -> list[tuple[float | None, ...]]:
+    """(minutes, depth, temp, ndl, tts, stop) rows from a `LogBook.dive_profile` result.
 
     With ``every`` (minutes), keep only the first sample at or after each multiple
     of it; values are the readings at that instant, not averages."""
-    temps = prof["temps"] or [None] * len(prof["times"])
-    out: list[tuple[float, float, float | None]] = []
+    optional = [prof.get(k) or [None] * len(prof["times"])
+                for k in ("temps", "ndl", "tts", "stop")]
+    out: list[tuple[float | None, ...]] = []
     due = 0.0
-    for t, depth, temp in zip(prof["times"], prof["depths"], temps, strict=True):
+    for t, depth, *rest in zip(prof["times"], prof["depths"], *optional, strict=True):
         if every:
             if t < due - 1e-9:
                 continue
             due = (int(t / every + 1e-9) + 1) * every
-        out.append((round(t, 2), depth, temp))
+        out.append((round(t, 2), depth, *rest))
     return out
+
+
+def _parse_deco(raw: str, n: int) -> dict[str, list[int | None] | None]:
+    """Per-sample `ndl`, `tts` (minutes) and `stop` (metres) from `Profile4`.
+
+    Each sample is 9 digits, AAABBBCCC. With a mandatory stop, A = time to surface,
+    B = minutes at the stop, C = stop depth; with none, C is 0 and A = B = the
+    no-deco limit (capped at 99). So a sample has either an NDL or a TTS, never
+    both. (Layout inferred from Shearwater dives; it is not documented.) All three
+    are None when the dive has no such data."""
+    none = {"ndl": None, "tts": None, "stop": None}
+    if not n or len(raw) != n * 9 or not raw.strip("0"):
+        return none
+    ndl: list[int | None] = []
+    tts: list[int | None] = []
+    stop: list[int | None] = []
+    started = False   # the zeros before the first reading mean "nothing yet"
+    for i in range(0, len(raw), 9):
+        a, depth = int(raw[i:i + 3]), int(raw[i + 6:i + 9])
+        started = started or bool(a or depth)
+        ndl.append(a if started and not depth else None)
+        tts.append(a if depth else None)
+        stop.append(depth or None)
+    return {"ndl": ndl, "tts": tts if any(stop) else None,
+            "stop": stop if any(stop) else None}
 
 
 class LogBook:
@@ -523,7 +549,8 @@ class LogBook:
         in 12-char records (first 4 digits = depth in decimetres), `Profile2`
         holds temperature in 11-char records (first 4 digits = centi-°C).
         `ProfileInt` is the sample interval in seconds. Returns a dict with
-        `times` (minutes), `depths` (m) and `temps` (°C or None per sample).
+        `times` (minutes), `depths` (m) and `temps` (°C or None per sample),
+        plus `ndl`, `tts` and `stop` (see `_parse_deco`).
         Deleted dives often reuse a live dive's number; they are only considered
         with ``include_deleted``, and after the live one."""
         clauses = ["L.Number = ?"]
@@ -536,7 +563,7 @@ class LogBook:
                 clauses.append("L.DiverID = ?")
                 params.append(d)
         row = self.conn.execute(
-            "SELECT ProfileInt, Profile, Profile2 FROM Logbook L WHERE "
+            "SELECT ProfileInt, Profile, Profile2, Profile4 FROM Logbook L WHERE "
             + " AND ".join(clauses)
             + " ORDER BY COALESCE(L.Status, 0) = 2, L.ID", params).fetchone()
         if row is None:
@@ -557,7 +584,8 @@ class LogBook:
             if any(x is not None for x in t):
                 temps = t
         return {"interval": interval, "times": times,
-                "depths": depths, "temps": temps}
+                "depths": depths, "temps": temps,
+                **_parse_deco(row["Profile4"] or "", len(depths))}
 
     def boundary_number(self, last: bool = True, diver: int | None = None,
                         all_divers: bool = False,

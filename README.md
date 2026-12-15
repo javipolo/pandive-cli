@@ -381,7 +381,9 @@ $ pdive profile 732 --every 5 --markdown
 ...
 ```
 
-`--columns` picks the columns and their order (`time`, `depth`, `temp`), and
+`--columns` picks the columns and their order: `time`, `depth`, `temp` (the
+default), plus `ndl` (no-deco limit, min), `tts` (time to surface, min) and `stop`
+(depth of the next mandatory stop, m) if the computer logged them. And
 `--add-column NAME` appends an empty one to fill in by hand, e.g. your position on
 the line in a cave dive (repeat it for more):
 
@@ -393,6 +395,18 @@ $ pdive profile 732 --every 5 --columns time,depth --add-column location --md
 |        5 |    17.6 |          |
 ...
 ```
+
+`--chart` draws one or two of those fields over the dive instead, each on its own
+axis (left blue, right red):
+
+```bash
+pdive profile 728 --chart tts
+pdive profile 728 --chart ndl,tts
+pdive profile 728 --chart depth,tts
+```
+
+At any moment there is either an NDL or a TTS: the TTS is only logged while a stop
+is mandatory, so the two lines take turns. An NDL of 99 means 99 minutes or more.
 
 Output is plain text by default, `--csv` for a spreadsheet, `--markdown` (`--md`)
 for notes, or JSON with the global `--json`. As in `info`, the dive can be `last`

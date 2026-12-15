@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 
 from pandive import cli
-from pandive.db import LogBook, sample_profile
+from pandive.db import LogBook, _parse_deco, sample_profile
 
 
 def prof(interval, n, temps=True):
@@ -41,8 +41,8 @@ def test_dive_profile_skips_deleted_dives_sharing_the_number():
     db.conn = sqlite3.connect(":memory:")
     db.conn.row_factory = sqlite3.Row
     db.conn.execute("CREATE TABLE Logbook (ID, Number, DiverID, Status, ProfileInt, "
-                    "Profile, Profile2)")
-    db.conn.executemany("INSERT INTO Logbook VALUES (?,?,?,?,?,?,NULL)", [
+                    "Profile, Profile2, Profile4)")
+    db.conn.executemany("INSERT INTO Logbook VALUES (?,?,?,?,?,?,NULL,NULL)", [
         (1, 7, 4, 2, None, None),              # deleted, without a profile
         (2, 7, 4, 1, 10, "0123" + "0" * 8),    # the live dive
         (3, 8, 4, 2, 10, "0456" + "0" * 8),    # number only used by a deleted dive
@@ -128,3 +128,51 @@ def test_add_columns_are_empty_and_last(run):
 def test_bad_columns(run, args, msg):
     with pytest.raises(ValueError, match=msg):
         run(*args, profile=prof(60, 6))
+
+
+DECO = _parse_deco("000000000" "012012000" "000000000" "008002006" "005003003"
+                   "099099000", 6)
+
+
+def test_parse_deco():
+    assert DECO == {
+        "ndl": [None, 12, 0, None, None, 99],   # leading zeros = no reading yet
+        "tts": [None, None, None, 8, 5, None],
+        "stop": [None, None, None, 6, 3, None],
+    }
+
+
+@pytest.mark.parametrize("raw", ["", "0" * 18, "012012000"])   # none, blank, misaligned
+def test_parse_deco_without_data(raw):
+    assert _parse_deco(raw, 2) == {"ndl": None, "tts": None, "stop": None}
+
+
+def test_deco_columns(run):
+    assert run("--csv", "--every", "3", "--columns", "time,ndl,tts,stop",
+               profile={**prof(60, 6), **DECO}) == (
+        "time_min,ndl_min,tts_min,stop_m\n0,,,\n3,,8,6\n")
+
+
+def test_chart_ndl_and_tts(run):
+    out = run("--chart", "ndl,tts", profile={**prof(60, 6), **DECO})
+    assert "NDL (min)" in out and "TTS (min)" in out
+
+
+def test_chart_notes_a_missing_field(run):
+    deco = _parse_deco("012012000" * 6, 6)
+    out = run("--chart", "ndl,tts", profile={**prof(60, 6), **deco})
+    assert "NDL (min)" in out and "no tts data" in out and "TTS (min)" not in out
+    with pytest.raises(ValueError, match="no tts data"):
+        run("--chart", "tts", profile={**prof(60, 6), **deco})
+
+
+@pytest.mark.parametrize("args,msg", [
+    (("--chart", "foo"), "cannot chart 'foo'"),
+    (("--chart", "time"), "cannot chart 'time'"),
+    (("--chart", "ndl,tts,depth"), "one field, or two"),
+    (("--chart", "ndl,ndl"), "one field, or two"),
+    (("--chart", "ndl", "--columns", "time"), "do not apply"),
+])
+def test_bad_chart(run, args, msg):
+    with pytest.raises(ValueError, match=msg):
+        run(*args, profile={**prof(60, 6), **DECO})

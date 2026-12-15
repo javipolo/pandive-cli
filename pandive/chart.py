@@ -158,21 +158,63 @@ def profile_chart(times: list[float], depths: list[float],
     lines = plt.build().split("\n")
     while lines and not lines[-1].strip():
         lines.pop()
-    lines.extend(_profile_footer(lines, have_temp))
+    lines.extend(_profile_footer(lines, "depth (m)", "temp (°C)" if have_temp else None))
+    return lines
+
+
+def samples_chart(times: list[float],
+                  series: list[tuple[str, list[float | None], bool, bool]], *,
+                  width: int | None = None, height: int = 18,
+                  title: str | None = None) -> list[str]:
+    """One or two per-sample series of a dive over time, the first on the left axis
+    (blue), the second on its own right axis (red). Each series is (label, values,
+    downwards, from_zero): ``downwards`` puts 0 at the top, as for depths, and
+    ``from_zero`` starts the axis at 0. Lines break where a value is missing."""
+    if width is None:
+        width = max(40, min(90, term_width() - 2))
+    plt.clf()
+    plt.theme("clear")
+    sides = [("left", "blue+"), ("right", "red+")]
+    # right axis first, so the left series wins the cells where they cross
+    for (_, values, down, from_zero), (side, color) in reversed(
+            list(zip(series, sides, strict=False))):
+        sign = -1 if down else 1
+        for seg in _segments(times, values):
+            plt.plot([x for x, _ in seg], [sign * v for _, v in seg], yside=side,
+                     color=color)
+        present = [v for v in values if v is not None]
+        lo = 0 if from_zero else math.floor(min(present))
+        hi = max(math.ceil(max(present)), lo + 1)
+        plt.ylim(*sorted((sign * lo, sign * hi)), yside=side)
+        ticks = _int_ticks(lo, hi, 7)
+        plt.yticks([sign * t for t in ticks], [str(t) for t in ticks], yside=side)
+    plt.xlim(times[0], max(times[-1], times[0] + 1))
+    xticks = list(range(0, int(times[-1]) + 1, 15))
+    plt.xticks(xticks, [str(t) for t in xticks])
+    if title:
+        plt.title(title)
+    plt.plotsize(width, height)
+    lines = plt.build().split("\n")
+    while lines and not lines[-1].strip():
+        lines.pop()
+    labels = [s[0] for s in series]
+    lines.extend(_profile_footer(lines, labels[0], labels[1] if labels[1:] else None,
+                                 right_mark="▬"))
     return lines
 
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
-def _profile_footer(lines: list[str], have_temp: bool) -> list[str]:
-    """Footer combining the x-axis label with the legend: depth label at the far
-    left (blue), `time (min)` centred, temperature label at the far right (red).
+def _profile_footer(lines: list[str], left_label: str,
+                    right_label: str | None, right_mark: str = "·") -> list[str]:
+    """Footer combining the x-axis label with the legend: left-axis label at the far
+    left (blue), `time (min)` centred, right-axis label at the far right (red).
     Falls back to two lines (centred label, then the labels) when it won't fit."""
     blue, red, reset = "\033[94m", "\033[91m", "\033[0m"
     width = max((len(_ANSI_RE.sub("", ln).rstrip()) for ln in lines), default=40)
-    left, mid = "▬ depth (m)", "time (min)"
-    right = "· temp (°C)" if have_temp else ""
+    left, mid = f"▬ {left_label}", "time (min)"
+    right = f"{right_mark} {right_label}" if right_label else ""
     lL, lC, lR = len(left), len(mid), len(right)
 
     def colour(plain: str) -> str:
